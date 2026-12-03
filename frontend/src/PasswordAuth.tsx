@@ -98,7 +98,6 @@ export function PasswordSignUp({ onRegistered }: { onRegistered: (result: Passwo
 
   return (
     <section aria-label="Create an account with a password">
-      <p>Choose a username and password. No email is required. Save the recovery codes shown after registration.</p>
       <form onSubmit={(event) => void submit(event)}>
         <label>
           Username
@@ -127,6 +126,7 @@ export function PasswordSignUp({ onRegistered }: { onRegistered: (result: Passwo
         </button>
         {error && <p role="alert">{error}</p>}
       </form>
+      <p>Save your recovery codes after registration.</p>
     </section>
   );
 }
@@ -185,9 +185,6 @@ export function PasswordSignIn({ onSignedIn }: { onSignedIn: (result: AccountSes
         </button>
         {error && <p role="alert">{error}</p>}
       </form>
-      <p>
-        Forgot your password? <AppLink href="/reset-password">Use a recovery code</AppLink>
-      </p>
     </section>
   );
 }

@@ -219,6 +219,34 @@ a { color: var(--accent); }
   margin-top: 1.25rem;
 }
 
+.auth-page {
+  width: min(100%, 29rem);
+  padding: clamp(1rem, 4vw, 2rem);
+}
+
+.auth-page .page-heading { margin-bottom: .75rem; }
+.auth-page h1 { margin: 0; line-height: 1.2; }
+.auth-page form { margin-block: .75rem; }
+.auth-page :is(input, button) { padding-block: .5rem; }
+.auth-page p { margin-block: .5rem; }
+.auth-page .auth-links {
+  gap: .5rem 1rem;
+  margin-top: 1rem;
+  font-size: .875rem;
+}
+.auth-page .passkey-sign-in {
+  width: 100%;
+  border-color: var(--control-border);
+  background: var(--surface);
+}
+.auth-page .legacy-auth { margin-top: 1rem; }
+
+@media (max-width: 30rem) {
+  .site-header { gap: .35rem .75rem; padding-block: .65rem; }
+  .site-header nav { gap: .4rem .75rem; font-size: .875rem; }
+  .auth-page { padding-block: .75rem; }
+}
+
 .broadcasting-layout:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
