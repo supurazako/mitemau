@@ -1,16 +1,12 @@
 import { FullTrackName } from "moqtail";
 import { useEffect, useRef, useState } from "react";
-import type { MediaPublication } from "./lib/moq";
+import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { createCaptureTimeline } from "./lib/mediaTiming";
 import { startVideoEncoding } from "./lib/videoEncoding";
 import { createVideoObjectBuilder } from "./lib/videoObjects";
 
-type ScreenShareProps = {
-  namespace: string;
-  publication: MediaPublication;
-};
-
-export default function ScreenShare({ namespace, publication }: ScreenShareProps) {
+export default function ScreenShare({ publishing }: { publishing: BroadcastPublication }) {
+  const { namespace } = publishing;
   const builder = useRef<{
     namespace: string;
     build: ReturnType<typeof createVideoObjectBuilder>;
@@ -39,7 +35,7 @@ export default function ScreenShare({ namespace, publication }: ScreenShareProps
 
     let stream: MediaStream | undefined;
     let encoding: ReturnType<typeof startVideoEncoding> | undefined;
-    let source: ReturnType<MediaPublication["addTrack"]> | undefined;
+    let source: ReturnType<BroadcastPublication["acquire"]> | undefined;
     const share = {
       close() {
         console.info("[screen publish] stopped", { namespace });
@@ -67,7 +63,9 @@ export default function ScreenShare({ namespace, publication }: ScreenShareProps
       }, { once: true });
 
       const name = FullTrackName.tryNew(namespace, "screen");
-      source = publication.addTrack(name);
+      source = publishing.acquire([name]);
+      await source.ready;
+      if (current.current !== share) return;
       console.info("[screen publish] track registered", { namespace });
       // Reusing a track name also reuses its location sequence at the relay.
       if (builder.current?.namespace !== namespace) {
@@ -79,7 +77,7 @@ export default function ScreenShare({ namespace, publication }: ScreenShareProps
         if (current.current !== share) return;
         const object = buildObject(chunk, metadata, timeline.translate(chunk.timestamp));
         if (object) {
-          publication.write(object);
+          publishing.write(object);
           if (chunk.type === "key") console.info("[screen publish] keyframe queued", {
             namespace, groupId: String(object.groupId), bytes: object.payload?.byteLength,
           });
@@ -103,6 +101,7 @@ export default function ScreenShare({ namespace, publication }: ScreenShareProps
 
   return (
     <section aria-label="Screen sharing">
+      <h4>3. Screen sharing</h4>
       <p role="status">{status}</p>
       {error && <p role="alert">{error}</p>}
       <button type="button" disabled={status !== "Screen not shared"} onClick={() => void start()}>

@@ -10,6 +10,7 @@ export function createAudioPlayback(
 ) {
   const sources = new Set<AudioBufferSourceNode>();
   let finishDrain: (() => void) | undefined;
+  let activeReader: ReadableStreamDefaultReader<MoqtObject> | undefined;
 
   const decoder = new AudioDecoder({
     output(data) {
@@ -52,6 +53,7 @@ export function createAudioPlayback(
   return {
     async play(stream: ReadableStream<MoqtObject>) {
       const reader = stream.getReader();
+      activeReader = reader;
       try {
         while (decoder.state !== "closed") {
           const { value, done } = await reader.read();
@@ -72,10 +74,12 @@ export function createAudioPlayback(
           await new Promise<void>((resolve) => { finishDrain = resolve; });
         }
       } finally {
+        activeReader = undefined;
         reader.releaseLock();
       }
     },
     stop() {
+      void activeReader?.cancel().catch(console.error);
       if (decoder.state !== "closed") decoder.close();
       for (const source of sources) {
         source.stop();

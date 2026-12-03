@@ -1,16 +1,19 @@
 import { createPublishingSession } from "./lib/publishingSession";
 import CameraPreview from "./CameraPreview";
+import ScreenShare from "./ScreenShare";
+import { createBroadcastPublication } from "./lib/broadcastPublication";
+import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { useRef, useEffect, useState } from "react";
 import type { RelaySession } from "./lib/moq";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 
 export default function RelayConnection({ streamID }: { streamID: string }) {
   const registrationRef = useRef<ReturnType<typeof createPublishingSession> | null>(null);
-  const [publishing, setPublishing] = useState<{ namespace: string; registration: ReturnType<typeof createPublishingSession> } | null>(null);
+  const [publishing, setPublishing] = useState<BroadcastPublication | null>(null);
+  const publicationRef = useRef<BroadcastPublication | null>(null);
   const mountedRef = useRef(false);
   const connectionVersion = useRef(0);
   const clientRef = useRef<RelaySession | null>(null);
-  const [connectedRelay, setConnectedRelay] = useState<RelaySession | null>(null);
   const [status, setStatus] = useState("Disconnected");
 
   useEffect(() => {
@@ -23,6 +26,8 @@ export default function RelayConnection({ streamID }: { streamID: string }) {
       const client = clientRef.current;
       clientRef.current = null;
       void client?.disconnect().catch(console.error);
+      publicationRef.current?.stop();
+      publicationRef.current = null;
     };
   }, []);
 
@@ -49,10 +54,11 @@ export default function RelayConnection({ streamID }: { streamID: string }) {
           clientRef.current = null;
           registrationRef.current = null;
           if (mountedRef.current) {
-            setConnectedRelay(null);
             setStatus("Connection lost. Connect again to resume sending.");
             setPublishing(null);
           }
+          publicationRef.current?.stop();
+          publicationRef.current = null;
           void registration.stop(true).catch(console.error);
         },
         prepared.token,
@@ -67,8 +73,11 @@ export default function RelayConnection({ streamID }: { streamID: string }) {
         return;
       }
 
-      setPublishing({ namespace: prepared.namespace, registration });
-      setConnectedRelay(session);
+      const publication = createBroadcastPublication(session, prepared.namespace, registration, () => {
+        if (registrationRef.current === registration) void disconnect();
+      });
+      publicationRef.current = publication;
+      setPublishing(publication);
       setStatus("Connected");
     } catch (error) {
       console.error(error);
@@ -77,7 +86,6 @@ export default function RelayConnection({ streamID }: { streamID: string }) {
       if (mountedRef.current && version === connectionVersion.current) {
         clientRef.current = null;
         registrationRef.current = null;
-        setConnectedRelay(null);
         setPublishing(null);
         setStatus("Failed");
       }
@@ -89,8 +97,9 @@ export default function RelayConnection({ streamID }: { streamID: string }) {
     setStatus("Disconnecting");
     const session = clientRef.current;
     clientRef.current = null;
-    setConnectedRelay(null);
     setPublishing(null);
+    publicationRef.current?.stop();
+    publicationRef.current = null;
     const registration = registrationRef.current;
     registrationRef.current = null;
     // A stalled API request must not keep the sending connection open.
@@ -130,14 +139,8 @@ export default function RelayConnection({ streamID }: { streamID: string }) {
           </button>
         </div>
       </section>
-      <CameraPreview
-        key={connectedRelay ? "connected" : "offline"}
-        relay={connectedRelay}
-        publishing={publishing}
-        onPublishingStopped={() => {
-          if (registrationRef.current === publishing?.registration) void disconnect();
-        }}
-      />
+      <CameraPreview key={publishing?.namespace ?? "offline"} publishing={publishing} />
+      {publishing && <ScreenShare key={publishing.namespace} publishing={publishing} />}
     </section>
   );
 }

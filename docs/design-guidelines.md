@@ -33,7 +33,7 @@ Creator …                       Creator …
 
 Put the stream title and status first. On desktop, use a wide media column with chat alongside it; when space runs out, put chat after the media. Keep chat scrollback within the panel and keep the composer visible without making it cover messages. Signed-out visitors can watch and read chat; offer sign-in where they would otherwise compose.
 
-Place participant attribution next to their media. Distinguish the camera and shared screen within each participant's section and label their controls separately. In a shared stream, additional media can sit below the first panel without pushing chat out of the desktop layout. An individual stopping or disconnecting should update only their section; keep other participants and chat visible. Keep playback explicit and preserve browser permission and audio-gesture behavior.
+Place participant attribution next to their media. Play available sources automatically. When both sources are live, show the shared screen as the main video and the camera as an inset, with a control to swap positions. Give each video its own playback toggle. Offer an explicit sound control when audio autoplay is blocked. In a shared stream, keep other participants and chat visible when one participant or source stops.
 
 ```text
 Work and chat  • Live

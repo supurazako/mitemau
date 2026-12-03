@@ -1,164 +1,182 @@
-import ScreenViewer from "./ScreenViewer";
-import type { RelaySession } from "./lib/moq";
-import type { PlaybackTimeline } from "./lib/mediaTiming";
-import { FullTrackName, LOCProperties, VideoConfig, VideoFrameMarking } from "moqtail";
+import { FullTrackName } from "moqtail";
 import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
+import type { RelaySession } from "./lib/moq";
 import { createAudioPlayback } from "./lib/audioPlayback";
 import { createPlaybackTimeline } from "./lib/mediaTiming";
-import { createWatchLifecycle } from "./lib/watchLifecycle";
+import type { PlaybackTimeline } from "./lib/mediaTiming";
 import { createCameraDecoder } from "./lib/videoDecoder";
+import { watchTrack } from "./lib/watchTrack";
 
-export default function CameraViewer({ initialNamespace = "" }: { initialNamespace?: string } = {}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stopRef = useRef<(() => void) | null>(null);
-  const [namespace, setNamespace] = useState(initialNamespace);
-  const [status, setStatus] = useState("Stopped");
-  const [screenSession, setScreenSession] = useState<{
-    relay: RelaySession;
-    namespace: string;
-    timeline: PlaybackTimeline;
-  } | null>(null);
-  const [watching, setWatching] = useState(false);
+type VideoSource = "camera" | "screen";
+type ViewerSession = {
+  relay: RelaySession;
+  audio: AudioContext;
+  timeline: PlaybackTimeline;
+};
+
+function useVideoSource(
+  session: ViewerSession | null,
+  namespace: string,
+  source: VideoSource,
+  enabled: boolean,
+  canvas: RefObject<HTMLCanvasElement | null>,
+) {
+  const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
-    function leavePage() {
-      stopRef.current?.();
-      setScreenSession(null);
-      setWatching(false);
-      setStatus("Stopped");
-    }
-    window.addEventListener("pagehide", leavePage);
-    return () => {
-      window.removeEventListener("pagehide", leavePage);
-      stopRef.current?.();
-    };
-  }, []);
-
-  async function watch() {
-    const canvas = canvasRef.current;
-    if (!canvas || stopRef.current || !namespace.trim()) return;
-
-    setWatching(true);
-    setStatus("Connecting");
-    let cleanup: (() => void) | undefined;
-    const lifecycle = createWatchLifecycle(
-      () => {
-        stopRef.current = null;
-        cleanup?.();
-      },
-      setStatus,
-      () => { setWatching(false); setScreenSession(null); },
-    );
-    stopRef.current = lifecycle.stop;
-
-    try {
-      const name = FullTrackName.tryNew(namespace.trim(), "camera");
-      const context = new AudioContext();
-      const timeline = createPlaybackTimeline(context);
-      cleanup = () => { void context.close().catch(console.error); };
-      await context.resume();
-      if (lifecycle.stopped) return;
-      const relay = connectRelay(TEST_RELAY_URL, () => lifecycle.finish("Disconnected"));
+    const output = canvas.current;
+    if (!session || !enabled || !output) return;
+    const abort = new AbortController();
+    void watchTrack(session.relay, FullTrackName.tryNew(namespace, source), abort.signal, async (stream) => {
+      const reader = stream.getReader();
+      const cancel = () => { void reader.cancel().catch(console.error); };
       let decoder: ReturnType<typeof createCameraDecoder> | undefined;
-      let audio: ReturnType<typeof createAudioPlayback> | undefined;
-      cleanup = () => {
-        decoder?.close();
-        audio?.stop();
-        void context.close().catch(console.error);
-        // This viewer owns the connection, so closing it releases every track.
-        void relay.disconnect().catch(console.error);
-      };
-      await relay.ready;
-      if (lifecycle.stopped) return;
-      setScreenSession({ relay, namespace: namespace.trim(), timeline });
-      console.info("[camera watch] subscribing", { namespace: namespace.trim() });
-      const subscription = await relay.subscribeMedia(name);
-      console.info("[camera watch] subscribed", { namespace: namespace.trim() });
-      if (lifecycle.stopped) return;
-
-      const audioName = FullTrackName.tryNew(namespace.trim(), "audio");
-      void (async () => {
-        const subscription = await relay.subscribeMedia(audioName);
-        if (lifecycle.stopped) return;
-        audio = createAudioPlayback(context, timeline, (error) => {
-          console.error("Microphone playback failed", error);
-          lifecycle.finish("Could not play audio");
-        });
-        await audio.play(subscription.stream);
-        lifecycle.trackEnded("audio");
-      })().catch((error) => {
-        console.error("Microphone subscription failed", error);
-        lifecycle.finish("Could not play audio");
-      });
-      setStatus("Waiting for a keyframe");
-      decoder = createCameraDecoder(
-        canvas,
-        timeline,
-        lifecycle.frameDisplayed,
-        (error) => {
-          console.error("Camera decode failed", error);
-          lifecycle.finish("Decoding failed");
-        },
-        () => { if (!lifecycle.stopped) setStatus("Buffering video"); },
-      );
-      let received = 0;
-      const reader = subscription.stream.getReader();
+      const stop = () => { cancel(); decoder?.close(); decoder = undefined; };
+      abort.signal.addEventListener("abort", stop, { once: true });
       try {
-        while (!lifecycle.stopped) {
+        decoder = createCameraDecoder(output, session.timeline,
+          () => { if (!abort.signal.aborted) setPlaying(true); },
+          (error) => { console.error("Could not decode video", error); stop(); },
+        );
+        while (decoder && !abort.signal.aborted) {
           const { value, done } = await reader.read();
-          if (lifecycle.stopped) return;
-          if (done) {
-            break;
-          }
-          received++;
-          if (received === 1 || value.objectId === 0n) {
-            const properties = value.properties ? LOCProperties.fromKeyValuePairs(value.properties) : [];
-            console.info("[camera watch] object received", {
-              groupId: String(value.groupId), objectId: String(value.objectId),
-              keyframe: properties.some((p) => p instanceof VideoFrameMarking && p.independent),
-              hasConfig: properties.some((p) => p instanceof VideoConfig),
-              bytes: value.payload?.byteLength,
-            });
-          }
+          if (done || !decoder || abort.signal.aborted) break;
           decoder.push(value);
         }
+        if (!abort.signal.aborted) await decoder?.drain();
       } finally {
+        stop();
         reader.releaseLock();
+        abort.signal.removeEventListener("abort", stop);
+        if (!abort.signal.aborted) setPlaying(false);
       }
+    });
+    return () => { abort.abort(); setPlaying(false); };
+  }, [canvas, enabled, namespace, session, source]);
 
-      if (lifecycle.stopped) return;
-      await decoder.drain();
-      lifecycle.trackEnded("video");
-    } catch (error) {
-      console.error("Camera subscription failed", error);
-      lifecycle.finish("Could not play stream");
+  return enabled && playing;
+}
+
+export default function CameraViewer({ initialNamespace: namespace }: { initialNamespace: string }) {
+  const [session, setSession] = useState<ViewerSession | null>(null);
+  const [connection, setConnection] = useState("Connecting to stream");
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [screenEnabled, setScreenEnabled] = useState(true);
+  const [preferredMain, setPreferredMain] = useState<VideoSource>("screen");
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [audioRunning, setAudioRunning] = useState(false);
+  const cameraCanvas = useRef<HTMLCanvasElement>(null);
+  const screenCanvas = useRef<HTMLCanvasElement>(null);
+  const cameraPlaying = useVideoSource(session, namespace, "camera", cameraEnabled, cameraCanvas);
+  const screenPlaying = useVideoSource(session, namespace, "screen", screenEnabled, screenCanvas);
+
+  useEffect(() => {
+    let active = true;
+    let audio: AudioContext | undefined;
+    let relay: RelaySession | undefined;
+    function updateAudioState() {
+      if (active) setAudioRunning(audio?.state === "running");
     }
-  }
+    function close() {
+      active = false;
+      audio?.removeEventListener("statechange", updateAudioState);
+      if (audio && audio.state !== "closed") void audio.close().catch(console.error);
+      void relay?.disconnect().catch(console.error);
+    }
+    function disconnected() {
+      if (!active) return;
+      setSession(null);
+      setConnection("Disconnected");
+      setAudioRunning(false);
+      close();
+    }
+    window.addEventListener("pagehide", disconnected);
+    try {
+      audio = new AudioContext();
+      audio.addEventListener("statechange", updateAudioState);
+      void audio.resume().catch(() => {});
+      const timeline = createPlaybackTimeline(audio);
+      const viewerRelay = connectRelay(TEST_RELAY_URL, disconnected);
+      relay = viewerRelay;
+      const viewerAudio = audio;
+      void viewerRelay.ready.then(() => {
+        if (!active) return;
+        setSession({ relay: viewerRelay, audio: viewerAudio, timeline });
+        setConnection("");
+        updateAudioState();
+      }).catch(disconnected);
+    } catch (error) {
+      console.error("Could not connect to Relay", error);
+      disconnected();
+    }
+    return () => {
+      window.removeEventListener("pagehide", disconnected);
+      close();
+    };
+  }, [namespace, connectionAttempt]);
+
+  useEffect(() => {
+    if (!session || !soundEnabled || !audioRunning) return;
+    const abort = new AbortController();
+    void watchTrack(session.relay, FullTrackName.tryNew(namespace, "audio"), abort.signal, async (stream) => {
+      const playback = createAudioPlayback(session.audio, session.timeline, (error) => {
+        console.error("Could not decode audio", error);
+        playback.stop();
+      });
+      abort.signal.addEventListener("abort", playback.stop, { once: true });
+      try {
+        await playback.play(stream);
+      } finally {
+        abort.signal.removeEventListener("abort", playback.stop);
+        playback.stop();
+        if (!abort.signal.aborted) session.timeline.clearAudio();
+      }
+    });
+    return () => { abort.abort(); session.timeline.clearAudio(); };
+  }, [audioRunning, namespace, session, soundEnabled]);
+
+  const bothPlaying = cameraPlaying && screenPlaying;
+  const videoPlaying = cameraPlaying || screenPlaying;
+  const main = bothPlaying ? preferredMain : screenPlaying ? "screen" : "camera";
+  const soundOn = soundEnabled && audioRunning;
+  const videoStatus = connection || (videoPlaying ? "Playing"
+    : cameraEnabled || screenEnabled ? "Waiting for video" : "Video stopped");
 
   return (
-    <section>
-      {initialNamespace ? <h3>Camera</h3> : <h2>Watch camera</h2>}
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        void watch();
-      }}>
-        {!initialNamespace && <label>
-          Track namespace
-          <input value={namespace} onChange={(event) => setNamespace(event.target.value)}
-            disabled={watching} required />
-        </label>}
-        <button className="primary-action" disabled={watching}>Watch camera</button>
-        <button type="button" disabled={!watching} onClick={() => {
-          stopRef.current?.();
-          setScreenSession(null);
-          setWatching(false);
-          setStatus("Stopped");
-        }}>Stop watching</button>
-      </form>
-      <p role="status">{status}</p>
-      <canvas ref={canvasRef} aria-label="Remote camera video" />
-      {screenSession && <ScreenViewer {...screenSession} />}
-    </section>
+    <div className="stream-player">
+      <div className="video-stage">
+        <canvas ref={screenCanvas} aria-label="Remote shared screen" hidden={!screenPlaying}
+          className={main === "screen" ? "main-video" : "video-inset"} />
+        <canvas ref={cameraCanvas} aria-label="Remote camera video" hidden={!cameraPlaying}
+          className={main === "camera" ? "main-video" : "video-inset"} />
+        <p role="status" className={videoPlaying ? "player-sr-only" : "player-status"}>{videoStatus}</p>
+      </div>
+      <div className="player-controls" role="group" aria-label="Playback controls">
+        <button type="button" onClick={() => setCameraEnabled(!cameraEnabled)}>
+          {cameraEnabled ? "Stop camera" : "Play camera"}
+        </button>
+        <button type="button" onClick={() => setScreenEnabled(!screenEnabled)}>
+          {screenEnabled ? "Stop screen" : "Play screen"}
+        </button>
+        <button type="button" disabled={!session} onClick={() => {
+          setSoundEnabled(!soundOn);
+          if (!soundOn) void session?.audio.resume().catch(console.error);
+        }}>
+          {soundOn ? "Mute sound" : "Enable sound"}
+        </button>
+        {bothPlaying && <button type="button" onClick={() => setPreferredMain(main === "screen" ? "camera" : "screen")}>
+          Swap main video
+        </button>}
+        {connection === "Disconnected" && <button type="button" onClick={() => {
+          setConnection("Connecting to stream");
+          setConnectionAttempt(attempt => attempt + 1);
+        }}>
+          Reconnect
+        </button>}
+      </div>
+    </div>
   );
 }

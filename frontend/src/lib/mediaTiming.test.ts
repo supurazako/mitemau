@@ -4,7 +4,7 @@ import { createPlaybackTimeline, createVideoPlaybackClock } from "./mediaTiming"
 function setup() {
   const context = { currentTime: 1 };
   const timeline = createPlaybackTimeline(context as AudioContext);
-  return { context, timeline, clock: createVideoPlaybackClock(timeline) };
+  return { context, timeline, clock: createVideoPlaybackClock(timeline, () => context.currentTime) };
 }
 
 describe("video playback clock", () => {
@@ -42,5 +42,15 @@ describe("video playback clock", () => {
     context.currentTime = 2;
     clock.observe(12_000_000);
     expect(clock.presentationTime(12_000_000)).toBe(2);
+  });
+
+  it("advances video when autoplay keeps the audio context suspended", () => {
+    const { timeline } = setup();
+    let wallTime = 10;
+    const clock = createVideoPlaybackClock(timeline, () => wallTime);
+    clock.observe(1_000_000);
+    wallTime += 0.04;
+    expect(clock.now()).toBeCloseTo(10.04);
+    expect(clock.presentationTime(1_040_000)).toBeCloseTo(10.04);
   });
 });

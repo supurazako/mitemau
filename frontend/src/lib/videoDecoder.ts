@@ -26,7 +26,7 @@ export function createCameraDecoder(
     let due: VideoFrame | undefined;
     while (frames.length > 0) {
       const time = clock.presentationTime(frames[0].timestamp);
-      if (time === undefined || time > timeline.now()) break;
+      if (time === undefined || time > clock.now()) break;
       due?.close();
       due = frames.shift();
     }
@@ -103,7 +103,7 @@ export function createCameraDecoder(
       await new Promise<void>((resolve) => {
         finishDrain = resolve;
         // A background tab may not get animation callbacks.
-        drainTimer = window.setTimeout(resolve, Math.max(0, time - timeline.now()) * 1000 + 50);
+        drainTimer = window.setTimeout(resolve, Math.max(0, time - clock.now()) * 1000 + 50);
       });
       window.clearTimeout(drainTimer);
     },

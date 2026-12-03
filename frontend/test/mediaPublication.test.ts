@@ -2,6 +2,7 @@ import { FullTrackName } from "moqtail";
 import type { Track } from "moqtail/client";
 import { beforeEach, expect, test, vi } from "vitest";
 import { connectRelay } from "../src/lib/moq";
+import { createBroadcastPublication } from "../src/lib/broadcastPublication";
 
 const relay = vi.hoisted(() => ({
   disconnect: vi.fn(async () => {}),
@@ -28,8 +29,10 @@ test("stopping a dynamically added track leaves the namespace and other tracks l
   const camera = FullTrackName.tryNew("test/session", "camera");
   const audio = FullTrackName.tryNew("test/session", "audio");
   const screen = FullTrackName.tryNew("test/session", "screen");
-  const publication = session.publishMedia([camera, audio]);
-  await publication.ready;
+  const publication = session.publishMedia(camera.namespace);
+  publication.addTrack(camera);
+  publication.addTrack(audio);
+  await publication.announce();
   const sharing = publication.addTrack(screen);
   const [cameraTrack, audioTrack, screenTrack] = relay.addOrUpdateTrack.mock.calls.map(([track]) => track);
   const [cameraEnded, audioEnded, screenEnded] = [cameraTrack, audioTrack, screenTrack].map((track) => {
@@ -67,8 +70,10 @@ test("stopping a dynamically added track leaves the namespace and other tracks l
 test("screen cleanup after disconnect never calls a destroyed client", async () => {
   const session = connectRelay("https://relay.example", () => {});
   await session.ready;
-  const publication = session.publishMedia([FullTrackName.tryNew("test/disconnect", "camera")]);
-  await publication.ready;
+  const camera = FullTrackName.tryNew("test/disconnect", "camera");
+  const publication = session.publishMedia(camera.namespace);
+  publication.addTrack(camera);
+  await publication.announce();
   const screen = publication.addTrack(FullTrackName.tryNew("test/disconnect", "screen"));
   await session.disconnect();
   relay.removeTrack.mockImplementation(() => { throw new Error("Client destroyed"); });
@@ -82,6 +87,37 @@ test("screen cleanup after disconnect never calls a destroyed client", async () 
     relay.removeTrack.mockReset();
     relay.unpublishNamespace.mockReset();
   }
+});
+
+test("screen-only publishing announces without the camera and keeps later sources independent", async () => {
+  const session = connectRelay("https://relay.example", () => {});
+  const namespace = "test/screen-first";
+  const start = vi.fn(async () => ({ namespace }));
+  const registration = {
+    start,
+    prepare: vi.fn(async () => ({ namespace, token: "test" })),
+    stop: vi.fn(async () => {}),
+  };
+  const idle = vi.fn();
+  const publication = createBroadcastPublication(session, namespace, registration, idle);
+  expect(relay.publishNamespace).not.toHaveBeenCalled();
+  const screen = publication.acquire([FullTrackName.tryNew(namespace, "screen")]);
+  await screen.ready;
+  expect(relay.addOrUpdateTrack).toHaveBeenCalledOnce();
+  expect(relay.publishNamespace).toHaveBeenCalledOnce();
+  expect(start).toHaveBeenCalledOnce();
+
+  const camera = publication.acquire([
+    FullTrackName.tryNew(namespace, "camera"),
+    FullTrackName.tryNew(namespace, "audio"),
+  ]);
+  await camera.ready;
+  screen.stop();
+  expect(idle).not.toHaveBeenCalled();
+  expect(relay.removeTrack).toHaveBeenCalledOnce();
+  camera.stop();
+  expect(idle).toHaveBeenCalledOnce();
+  expect(start).toHaveBeenCalledOnce();
 });
 
 
