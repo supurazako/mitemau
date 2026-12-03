@@ -100,7 +100,7 @@ export default function CameraViewer({ initialNamespace = "" }: { initialNamespa
           console.error("Camera decode failed", error);
           lifecycle.finish("Decoding failed");
         },
-        () => { if (!lifecycle.stopped) setStatus("Waiting for audio timing"); },
+        () => { if (!lifecycle.stopped) setStatus("Buffering video"); },
       );
       let received = 0;
       const reader = subscription.stream.getReader();

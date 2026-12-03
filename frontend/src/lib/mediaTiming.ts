@@ -38,3 +38,34 @@ export function createPlaybackTimeline(context: AudioContext) {
 }
 
 export type PlaybackTimeline = ReturnType<typeof createPlaybackTimeline>;
+
+// Keep displaying video if there is no audio clock or it is too far from live video.
+// Use a narrower window to resume sync so a fluctuating clock does not flip modes.
+export function createVideoPlaybackClock(timeline: PlaybackTimeline) {
+  const maxAudioSkewSeconds = 1;
+  const resyncWindowSeconds = 0.25;
+  let videoAnchor: { mediaUs: number; seconds: number } | undefined;
+  let lastTimestamp: number | undefined;
+
+  return {
+    observe(timestamp: number) {
+      const now = timeline.now();
+      const audioTime = timeline.presentationTime(timestamp);
+      const maxSkew = videoAnchor ? resyncWindowSeconds : maxAudioSkewSeconds;
+      if (audioTime !== undefined && Math.abs(audioTime - now) <= maxSkew) {
+        videoAnchor = undefined;
+      } else {
+        const videoTime = videoAnchor && videoAnchor.seconds + (timestamp - videoAnchor.mediaUs) / 1_000_000;
+        if (videoTime === undefined || Math.abs(videoTime - now) > maxAudioSkewSeconds ||
+            (lastTimestamp !== undefined && timestamp < lastTimestamp)) {
+          videoAnchor = { mediaUs: timestamp, seconds: now };
+        }
+      }
+      lastTimestamp = timestamp;
+    },
+    presentationTime(timestamp: number) {
+      if (!videoAnchor) return timeline.presentationTime(timestamp);
+      return videoAnchor.seconds + (timestamp - videoAnchor.mediaUs) / 1_000_000;
+    },
+  };
+}
