@@ -30,9 +30,14 @@ func (p *passkeyServer) lockBackupSession(ctx context.Context, tx *sql.Tx, token
 	if err := tx.QueryRowContext(ctx, `SELECT account_id FROM account_sessions WHERE token_hash=?`, s.hash).Scan(&s.user.ID); err != nil {
 		return s, err
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT email FROM accounts WHERE id=? FOR UPDATE`, s.user.ID).Scan(&s.user.Email); err != nil {
+	var name sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(email,username) FROM accounts WHERE id=? FOR UPDATE`, s.user.ID).Scan(&name); err != nil {
 		return s, err
 	}
+	if !name.Valid {
+		return s, sql.ErrNoRows
+	}
+	s.user.Name = name.String
 	var idle, absolute time.Time
 	if err := tx.QueryRowContext(ctx, `SELECT expires_at,absolute_expires_at FROM account_sessions WHERE token_hash=? AND account_id=? FOR UPDATE`, s.hash, s.user.ID).Scan(&idle, &absolute); err != nil {
 		return s, err

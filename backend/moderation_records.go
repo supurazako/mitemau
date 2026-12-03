@@ -97,6 +97,9 @@ func (s *broadcasterServer) cleanupModeration(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if _, err = s.p.verification.db.ExecContext(ctx, "DELETE FROM auth_rate_limits WHERE window_start<? LIMIT 1000", now.Add(-24*time.Hour)); err != nil {
+		return err
+	}
 	_, err = s.p.verification.db.ExecContext(ctx, "DELETE FROM stream_comments WHERE stream_id IN (SELECT id FROM live_streams WHERE state='ended' AND ended_at<=?) LIMIT 1000", now.Add(-commentRetention))
 	return err
 }

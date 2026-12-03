@@ -55,8 +55,8 @@ func (p *passkeyServer) renewSession(w http.ResponseWriter, r *http.Request) {
 		problem(w, 401, "Your session expired. Please sign in again")
 		return
 	}
-	var email string
-	if err = tx.QueryRowContext(r.Context(), `SELECT email FROM accounts WHERE id=?`, accountID).Scan(&email); err != nil {
+	var username, email sql.NullString
+	if err = tx.QueryRowContext(r.Context(), `SELECT username,email FROM accounts WHERE id=?`, accountID).Scan(&username, &email); err != nil {
 		problem(w, 503, "Session renewal is temporarily unavailable")
 		return
 	}
@@ -72,7 +72,14 @@ func (p *passkeyServer) renewSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.writeCookie(w, sessionCookie, token, max(1, int(expires.Sub(now).Seconds())))
-	writeJSON(w, 200, map[string]any{"signedIn": true, "email": email, "expiresAt": expires, "renewAfterSeconds": p.renewAfterSeconds()})
+	result := map[string]any{"signedIn": true, "expiresAt": expires, "renewAfterSeconds": p.renewAfterSeconds()}
+	if username.Valid {
+		result["username"] = username.String
+	}
+	if email.Valid {
+		result["email"] = email.String
+	}
+	writeJSON(w, 200, result)
 }
 func maxTime(a, b time.Time) time.Time {
 	if a.After(b) {

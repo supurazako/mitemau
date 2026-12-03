@@ -13,7 +13,7 @@ export function RecoveryCodesDisplay({ codes, onDismiss }: { codes: string[], on
   }
   return <section aria-label="Recovery codes">
     <h2>Save your recovery codes</h2>
-    <p>These codes are shown once. Save them offline. Recovery requires one code and access to your email address. Previous codes are no longer valid.</p>
+    <p>These codes are shown once. Save them offline. Each code is single-use. Previous codes are no longer valid.</p>
     <ul>{codes.map(code => <li key={code}><code>{code}</code></li>)}</ul>
     <button type="button" onClick={download}>Download recovery codes</button>
     <button type="button" onClick={onDismiss}>I have saved my codes</button>

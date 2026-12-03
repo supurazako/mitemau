@@ -6,7 +6,9 @@ import BackupPasskey from "./BackupPasskey";
 import AccountRecovery from "./AccountRecovery";
 import ReplaceRecoveryCodes, { RecoveryCodesDisplay } from "./RecoveryCodes";
 import StreamManager from "./StreamManager";
-import { useEffect, useState } from "react";
+import { PasswordReset, PasswordSettings, PasswordSignIn, PasswordSignUp } from "./PasswordAuth";
+import type { AccountAuth } from "./PasswordAuth";
+import { useCallback, useEffect, useState } from "react";
 import { useViewer } from "./lib/viewer";
 import { notifySessionChange, useSessionActivity } from "./useSessionActivity";
 import type { AccountSession } from "./useSessionActivity";
@@ -19,7 +21,7 @@ type Verification = {
   retryAfterSeconds?: number;
 };
 
-const headings = { "/account": "Account", "/broadcasting": "Broadcasting", "/broadcasting/invitations": "Broadcasting", "/sign-in": "Sign in", "/sign-up": "Create an account", "/recover-account": "Recover account" };
+const headings = { "/account": "Account", "/broadcasting": "Broadcasting", "/broadcasting/invitations": "Broadcasting", "/sign-in": "Sign in", "/sign-up": "Create an account", "/recover-account": "Recover account", "/reset-password": "Reset password" };
 
 function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?: string }) {
   const viewer = useViewer();
@@ -27,8 +29,9 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
   const broadcastingPage = page === "/broadcasting" || invitationsPage;
   const accountPage = page === "/account" || broadcastingPage;
   const [account, setAccount] = useState<AccountSession>({ signedIn: false });
+  const [authInfo, setAuthInfo] = useState<AccountAuth>();
   const [issuedCodes, setIssuedCodes] = useState<{
-    email: string;
+    account: string;
     codes: string[];
   } | null>(null);
   const [email, setEmail] = useState("");
@@ -74,6 +77,7 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
   }, []);
 
   const signUpPage = page === "/sign-up";
+  const resetPage = page === "/reset-password";
   const hasSession = account.signedIn;
   useEffect(() => {
     if (!signUpPage || !sessionKnown || hasSession || registrationReady) return;
@@ -144,6 +148,30 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
   );
   const signedIn = account.signedIn && !sessionExpired;
   useSessionActivity(account, signedIn, setAccount);
+  const accountIdentifier = account.username || account.email || "";
+
+  const reloadAuth = useCallback(async () => {
+    if (!signedIn) return;
+    try {
+      const response = await fetch("/api/account/auth", { cache: "no-store" });
+      if (response.ok) setAuthInfo(await response.json());
+    } catch {
+      // The account page remains usable when this status request fails.
+    }
+  }, [signedIn]);
+  useEffect(() => {
+    if (!signedIn) return;
+    const controller = new AbortController();
+    void fetch("/api/account/auth", { cache: "no-store", signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((data) => {
+        if (data && !controller.signal.aborted) setAuthInfo(data);
+      })
+      .catch(() => {
+        // The account page remains usable when this status request fails.
+      });
+    return () => controller.abort();
+  }, [signedIn, accountIdentifier]);
 
   const next = new URLSearchParams(window.location.search).get("next") ?? "";
   const returnPath = /^\/broadcasting(?:\/invitations(?:\/(?:[a-f0-9]{64}|@[a-z0-9][a-z0-9_-]{2,23}))?)?$/i.test(next)
@@ -238,13 +266,14 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
         throw new Error(result.error || "Could not complete registration.");
       setAccount({
         signedIn: result.signedIn,
+        username: result.username,
         email: result.email,
         expiresAt: result.expiresAt,
         renewAfterSeconds: result.renewAfterSeconds,
       });
       setIssuedCodes(
         result.recoveryCodes
-          ? { email: result.email, codes: result.recoveryCodes }
+          ? { account: result.email || result.username || "", codes: result.recoveryCodes }
           : null,
       );
       setVerification(null);
@@ -303,13 +332,14 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
         throw new Error(result.error || "Could not complete sign-in.");
       setAccount({
         signedIn: result.signedIn,
+        username: result.username,
         email: result.email,
         expiresAt: result.expiresAt,
         renewAfterSeconds: result.renewAfterSeconds,
       });
       setIssuedCodes(
         result.recoveryCodes
-          ? { email: result.email, codes: result.recoveryCodes }
+          ? { account: result.email || result.username || "", codes: result.recoveryCodes }
           : null,
       );
       setVerification(null);
@@ -347,6 +377,7 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
           result.error || "Could not sign out. Please try again.",
         );
       setAccount({ signedIn: false });
+      setAuthInfo(undefined);
       setIssuedCodes(null);
       setVerification(null);
       setEmail("");
@@ -363,6 +394,31 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
     }
   }
 
+  async function createAnotherAccount() {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Could not sign out. Please try again.");
+      setAccount({ signedIn: false });
+      setAuthInfo(undefined);
+      setIssuedCodes(null);
+      setVerification(null);
+      notifySessionChange();
+      window.location.assign("/sign-up");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign out. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main className={`registration${broadcastingPage && signedIn ? " account-studio" : ""}`}>
       <header className="page-heading">
@@ -371,7 +427,7 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
       </header>
       {accountPage && signedIn && (
         // Keep the sending session mounted when switching between settings pages.
-        <div className="broadcasting-layout" hidden={!broadcastingPage} key={account.email}>
+        <div className="broadcasting-layout" hidden={!broadcastingPage} key={accountIdentifier}>
           <nav className="broadcasting-sidebar" aria-label="Broadcasting navigation">
             <AppLink href="/broadcasting" aria-current={!invitationsPage ? "page" : undefined}>Studio</AppLink>
             {viewer.canBroadcast && <AppLink href="/broadcasting/invitations" aria-current={invitationsPage ? "page" : undefined}>Invitations</AppLink>}
@@ -389,40 +445,52 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
           {signedIn ? (
             <section hidden={broadcastingPage} className="account-details" aria-label="Signed-in account">
               <h2>Signed in</h2>
-              <p>You are signed in as {account.email}.</p>
-              {!broadcastingPage && <AccountProfile key={account.email} />}
+              <p>You are signed in as {accountIdentifier}.</p>
+              {!broadcastingPage && <AccountProfile key={accountIdentifier} />}
+              <PasswordSettings auth={authInfo} onUpdated={() => void reloadAuth()} />
               <RecoveryCodesDisplay
                 codes={
-                  issuedCodes && issuedCodes.email === account.email
+                  issuedCodes && issuedCodes.account === accountIdentifier
                     ? issuedCodes.codes
                     : []
                 }
                 onDismiss={() => setIssuedCodes(null)}
               />
-              <ReplaceRecoveryCodes
-                key={"codes-" + account.email}
+              {authInfo?.hasPasskey && <ReplaceRecoveryCodes
+                key={"codes-" + accountIdentifier}
                 busy={busy}
                 onBusy={setBusy}
                 onCodes={(codes) =>
-                  setIssuedCodes({ email: account.email!, codes })
+                  setIssuedCodes({ account: accountIdentifier, codes })
                 }
-              />
-              <BackupPasskey key={account.email} busy={busy} onBusy={setBusy} />
+              />}
+              {authInfo?.hasPasskey && <BackupPasskey key={accountIdentifier} busy={busy} onBusy={setBusy} />}
               <footer className="account-sign-out">
                 <button type="button" disabled={busy} onClick={() => void signOut()}>
                   Sign out
+                </button>
+                <button type="button" disabled={busy} onClick={() => void createAnotherAccount()}>
+                  Create another account
                 </button>
                 {error && <p role="alert">{error}</p>}
               </footer>
             </section>
           ) : page === "/sign-in" ? (
             <>
-              <section aria-label="Sign in">
-                {sessionExpired && (
-                  <p role="status">
-                    Your session expired. Please sign in again.
-                  </p>
-                )}
+              {sessionExpired && (
+                <p role="status">
+                  Your session expired. Please sign in again.
+                </p>
+              )}
+              <PasswordSignIn
+                onSignedIn={(result) => {
+                  setAccount(result);
+                  setNow(Date.now());
+                  notifySessionChange();
+                }}
+              />
+              <section aria-label="Sign in with a Passkey">
+                <h2>Use a Passkey</h2>
                 <button
                   type="button"
                   disabled={busy}
@@ -443,17 +511,39 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
                 onBusy={setBusy}
                 onRecovered={(result, codes) => {
                   setAccount(result);
-                  setIssuedCodes({ email: result.email!, codes });
+                  setIssuedCodes({ account: result.email || result.username || "", codes });
                   setVerification(null);
                   setError("");
                   setNow(Date.now());
                   notifySessionChange();
                 }}
               />
-              <AppLink href="/sign-in">Back to sign in</AppLink>
+              <nav className="auth-links" aria-label="Other recovery options">
+                <AppLink href="/reset-password">Reset password with a recovery code</AppLink>
+                <AppLink href="/sign-in">Back to sign in</AppLink>
+              </nav>
             </>
           ) : signUpPage ? (
             <>
+              <PasswordSignUp
+                onRegistered={(result) => {
+                  setAccount({
+                    signedIn: result.signedIn,
+                    username: result.username,
+                    email: result.email,
+                    expiresAt: result.expiresAt,
+                    renewAfterSeconds: result.renewAfterSeconds,
+                  });
+                  setIssuedCodes({
+                    account: result.username || result.email || "",
+                    codes: result.recoveryCodes ?? [],
+                  });
+                  setNow(Date.now());
+                  notifySessionChange();
+                }}
+              />
+              <details className="legacy-auth">
+                <summary>Use email verification and a Passkey instead</summary>
               {!registrationReady && sessionKnown ? <p role="status">Loading registration…</p> : verified ? (
                 <section aria-label="Email verification complete">
                   <h2>Email verified</h2>
@@ -556,8 +646,11 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
                   )}
                 </>
               )}
+              </details>
               <AppLink href="/sign-in">Back to sign in</AppLink>
             </>
+          ) : resetPage ? (
+            <PasswordReset />
           ) : null}
           {busy && <p role="status">Please wait…</p>}
         </>

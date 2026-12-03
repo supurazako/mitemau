@@ -21,13 +21,21 @@ const sessionCookie = "mitemau_session"
 
 type registrationUser struct {
 	ID    []byte
+	Name  string
 	Email string
 }
 
-func (u registrationUser) WebAuthnID() []byte                         { return u.ID }
-func (u registrationUser) WebAuthnName() string                       { return u.Email }
-func (u registrationUser) WebAuthnDisplayName() string                { return u.Email }
-func (u registrationUser) WebAuthnCredentials() []webauthn.Credential { return nil }
+func (u registrationUser) WebAuthnID() []byte { return u.ID }
+func (u registrationUser) WebAuthnName() string {
+	if u.Name != "" {
+		return u.Name
+	}
+	return u.Email
+}
+func (u registrationUser) WebAuthnDisplayName() string { return u.WebAuthnName() }
+func (u registrationUser) WebAuthnCredentials() []webauthn.Credential {
+	return nil
+}
 
 type passkeyServer struct {
 	verification             *verificationServer
@@ -78,6 +86,7 @@ func newPasskeyServer(v *verificationServer) (*passkeyServer, error) {
 }
 func (p *passkeyServer) routes(mux *http.ServeMux) {
 	p.recoveryRoutes(mux)
+	p.passwordRoutes(mux)
 	mux.HandleFunc("POST /registration/passkey/options", p.verification.protect(p.begin))
 	mux.HandleFunc("POST /registration/passkey/finish", p.verification.protect(p.finish))
 	mux.HandleFunc("GET /session", p.session)
@@ -285,9 +294,9 @@ func (p *passkeyServer) session(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	var email string
+	var username, email sql.NullString
 	var expires, absolute time.Time
-	err = p.verification.db.QueryRowContext(ctx, `SELECT a.email,s.expires_at,s.absolute_expires_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>? AND s.absolute_expires_at>?`, tokenHash(cookie.Value), p.verification.now(), p.verification.now()).Scan(&email, &expires, &absolute)
+	err = p.verification.db.QueryRowContext(ctx, `SELECT a.username,a.email,s.expires_at,s.absolute_expires_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>? AND s.absolute_expires_at>?`, tokenHash(cookie.Value), p.verification.now(), p.verification.now()).Scan(&username, &email, &expires, &absolute)
 	if err == sql.ErrNoRows {
 		writeJSON(w, 200, map[string]bool{"signedIn": false})
 		return
@@ -296,7 +305,14 @@ func (p *passkeyServer) session(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "Session is temporarily unavailable")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"email": email, "signedIn": true, "expiresAt": minTime(expires, absolute), "renewAfterSeconds": p.renewAfterSeconds()})
+	result := map[string]any{"signedIn": true, "expiresAt": minTime(expires, absolute), "renewAfterSeconds": p.renewAfterSeconds()}
+	if username.Valid {
+		result["username"] = username.String
+	}
+	if email.Valid {
+		result["email"] = email.String
+	}
+	writeJSON(w, 200, result)
 }
 
 // Comparing normalized email addresses follows the existing ASCII policy.
