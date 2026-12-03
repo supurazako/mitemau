@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 
 export type AccountSession = {
   signedIn: boolean
+  username?: string
   email?: string
   expiresAt?: string
   renewAfterSeconds?: number

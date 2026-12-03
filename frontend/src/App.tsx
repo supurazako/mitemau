@@ -18,7 +18,7 @@ export default function App() {
   const invitee = /^\/broadcasting\/invitations\/([a-f0-9]{64}|@[a-z0-9][a-z0-9_-]{2,23})$/i.exec(path)?.[1];
   const invitations = !!invitee || path === "/broadcasting/invitations";
   const broadcasting = invitations || path === "/broadcasting" || path === "/account/broadcasting" || path === "/broadcasting/playback";
-  const accountPage = invitations ? "/broadcasting/invitations" : broadcasting ? "/broadcasting" : path === "/account" || path === "/sign-in" || path === "/sign-up" || path === "/recover-account" ? path : null;
+  const accountPage = invitations ? "/broadcasting/invitations" : broadcasting ? "/broadcasting" : path === "/account" || path === "/sign-in" || path === "/sign-up" || path === "/recover-account" || path === "/reset-password" ? path : null;
   let page;
   if (path === "/") page = <LiveList />;
   else if (accountPage) page = <AccountPage page={accountPage} invitee={invitee} />;

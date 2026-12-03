@@ -132,7 +132,7 @@ func (p *passkeyServer) finishLogin(w http.ResponseWriter, r *http.Request) {
 		if !bytes.Equal(user.ID, handle) {
 			return nil, errors.New("credential does not match user")
 		}
-		e = tx.QueryRowContext(r.Context(), `SELECT email FROM accounts WHERE id=? FOR UPDATE`, user.ID).Scan(&user.Email)
+		e = tx.QueryRowContext(r.Context(), `SELECT COALESCE(email,username) FROM accounts WHERE id=? FOR UPDATE`, user.ID).Scan(&user.Name)
 		if e != nil {
 			if e != sql.ErrNoRows {
 				lookupErr = e
@@ -205,7 +205,12 @@ func (p *passkeyServer) finishLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	p.writeCookie(w, sessionCookie, newSession, int(p.sessionTTL.Seconds()))
 	p.writeCookie(w, loginCookie, "", -1)
-	writeJSON(w, 200, map[string]any{"signedIn": true, "email": user.WebAuthnName(), "expiresAt": sessionExpires, "renewAfterSeconds": p.renewAfterSeconds()})
+	result, err := p.sessionPayload(r.Context(), user.WebAuthnID(), sessionExpires)
+	if err != nil {
+		problem(w, 503, "Signed in, but the account response is unavailable")
+		return
+	}
+	writeJSON(w, 200, result)
 }
 func (p *passkeyServer) signOut(w http.ResponseWriter, r *http.Request) {
 	var input struct{}

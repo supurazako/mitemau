@@ -67,6 +67,13 @@ func (s *broadcasterServer) saveProfile(w http.ResponseWriter, r *http.Request) 
 		var locked []byte
 		err = tx.QueryRowContext(r.Context(), "SELECT id FROM accounts WHERE id=? FOR UPDATE", account).Scan(&locked)
 		if err == nil {
+			var loginCollision int
+			err = tx.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM accounts WHERE username=? AND id<>?", profile.DisplayID, account).Scan(&loginCollision)
+			if err == nil && loginCollision > 0 {
+				err = &mysql.MySQLError{Number: 1062}
+			}
+		}
+		if err == nil {
 			var existing string
 			err = tx.QueryRowContext(r.Context(), "SELECT display_id FROM account_profiles WHERE account_id=?", account).Scan(&existing)
 			switch err {
