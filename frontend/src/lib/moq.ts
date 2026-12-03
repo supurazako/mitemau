@@ -2,7 +2,7 @@ import { AuthorizationToken, SetupOptions, GroupOrder, LocationFilter, LocationF
 import type { FullTrackName, MoqtObject } from "moqtail";
 import { LiveTrackSource, MOQtailClient } from "moqtail/client";
 
-export const TEST_RELAY_URL = "https://relay-test.supurazako.com:4433";
+export const TEST_RELAY_URL = import.meta.env.VITE_RELAY_URL || "https://relay-test.supurazako.com:4433";
 
 export type MediaPublication = {
   ready: Promise<void>;
