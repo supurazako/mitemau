@@ -234,14 +234,14 @@ func TestPasswordRegistrationRateLimitMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	ip := "198.51.100.40"
-	created := make([]string, 0, 5)
+	created := make([]string, 0, 10)
 	t.Cleanup(func() {
 		for _, username := range created {
 			env.db.Exec("DELETE FROM accounts WHERE username=?", username)
 			env.db.Exec("DELETE FROM account_profiles WHERE display_id=?", username)
 		}
 	})
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 10; i++ {
 		username := uniqueUsername(fmt.Sprintf("pl%d", i))
 		created = append(created, username)
 		w := passwordRequest(env.mux, "POST", "/registration/password",

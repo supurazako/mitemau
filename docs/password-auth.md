@@ -26,7 +26,7 @@ Each account has its own username, password and optional Passkey. Use **Sign out
 
 | Operation | Key | Limit |
 | --- | --- | --- |
-| Registration | source IP | 5 per hour |
+| Registration | source IP | 10 per hour |
 | Sign-in | username | 10 failures per 15 minutes |
 | Sign-in | source IP | 30 attempts per 15 minutes |
 | Password reset | username | 5 per hour |

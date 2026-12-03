@@ -235,7 +235,7 @@ func (p *passkeyServer) registerPassword(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	now := p.verification.now()
-	retry, err := p.reserveAuthLimits(r.Context(), r, []authLimit{{key: "register-ip:%s", limit: 5, window: time.Hour}}, now)
+	retry, err := p.reserveAuthLimits(r.Context(), r, []authLimit{{key: "register-ip:%s", limit: 10, window: time.Hour}}, now)
 	if err != nil {
 		problem(w, 503, "Registration is temporarily unavailable")
 		return
