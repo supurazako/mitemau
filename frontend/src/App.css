@@ -407,6 +407,18 @@ a { color: var(--accent); }
 .video-stage .source-menu-toggle:hover { background: rgb(0 0 0 / 72%); }
 .video-stage .source-menu-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .public-player .video-stage .video-inset { inset-block-end: 3.1rem; }
+.public-player .video-stage.split canvas.split-video { width: 50%; height: 100%; object-fit: contain; }
+.public-player .video-stage.split canvas.split-left { inset: 0 auto 0 0; }
+.public-player .video-stage.split canvas.split-right { inset: 0 0 0 auto; border: none; border-radius: 0; }
+.layout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+}
+.layout-options { display: flex; flex-wrap: wrap; gap: .4rem; }
+.layout-options button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .public-player .video-controls {
   position: absolute;
   inset-inline: 0;

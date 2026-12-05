@@ -79,6 +79,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [layout, setLayout] = useState<"inset" | "split">("inset");
   const [fullscreen, setFullscreen] = useState(false);
   const cameraCanvas = useRef<HTMLCanvasElement>(null);
   const screenCanvas = useRef<HTMLCanvasElement>(null);
@@ -184,7 +185,10 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
 
   const bothPlaying = cameraPlaying && screenPlaying;
   const videoPlaying = cameraPlaying || screenPlaying;
+  const split = bothPlaying && layout === "split";
   const main = bothPlaying ? preferredMain : screenPlaying ? "screen" : "camera";
+  const screenClass = split ? "split-video split-left" : main === "screen" ? "main-video" : "video-inset";
+  const cameraClass = split ? "split-video split-right" : main === "camera" ? "main-video" : "video-inset";
   const soundOn = soundEnabled && audioRunning;
   const videoStatus = connection || (videoPlaying ? "Playing"
     : cameraEnabled || screenEnabled ? "Waiting for video" : "Video stopped");
@@ -208,7 +212,14 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
           </button>
         </div>
       ))}
-      {bothPlaying && <button type="button" className="swap-main" onClick={() => setPreferredMain(main === "screen" ? "camera" : "screen")}>
+      {bothPlaying && publicMode && <div className="layout-row" role="group" aria-label="Video layout">
+        <span className="source-name">Layout</span>
+        <div className="layout-options">
+          <button type="button" aria-pressed={layout === "inset"} onClick={() => setLayout("inset")}>Main + inset</button>
+          <button type="button" aria-pressed={layout === "split"} onClick={() => setLayout("split")}>Side by side</button>
+        </div>
+      </div>}
+      {bothPlaying && layout === "inset" && <button type="button" className="swap-main" onClick={() => setPreferredMain(main === "screen" ? "camera" : "screen")}>
         Swap main video
       </button>}
     </div>
@@ -217,11 +228,11 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   return (
     <div className={publicMode ? "stream-player public-player" : "stream-player"} ref={player}
       onKeyDown={(event) => { if (event.key === "Escape") setSourcesOpen(false); }}>
-      <div className="video-stage">
+      <div className={split ? "video-stage split" : "video-stage"}>
         <canvas ref={screenCanvas} aria-label="Remote shared screen" hidden={!screenPlaying}
-          className={main === "screen" ? "main-video" : "video-inset"} />
+          className={screenClass} />
         <canvas ref={cameraCanvas} aria-label="Remote camera video" hidden={!cameraPlaying}
-          className={main === "camera" ? "main-video" : "video-inset"} />
+          className={cameraClass} />
         <p role="status" className={videoPlaying ? "player-sr-only" : "player-status"}>{videoStatus}</p>
         {publicMode ? (
           <div className="video-controls" role="group" aria-label="Playback controls">
