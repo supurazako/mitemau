@@ -2,14 +2,17 @@ import { AppLink } from "./AppLink";
 import { useEffect, useRef, useState } from "react";
 
 type Invitation = { id: string; title: string };
-export default function StreamInvitations({ invitee, hostStream, activeStreamId, canPublish, onChanged }: {
+export default function StreamInvitations({ invitee, hostStream, activeStreamId, canPublish, onChanged, inline = false }: {
   invitee?: string;
   hostStream?: { id: string; title: string };
   activeStreamId?: string;
   canPublish: boolean;
   onChanged: () => void;
+  inline?: boolean;
 }) {
   const [displayID, setDisplayID] = useState("");
+  const [selectedInvitee, setSelectedInvitee] = useState<string>();
+  const targetInvitee = inline ? selectedInvitee : invitee;
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -62,8 +65,9 @@ export default function StreamInvitations({ invitee, hostStream, activeStreamId,
         Check your <AppLink href="/broadcasting">studio</AppLink> for details.
       </p>}
       {canPublish && <>
-        {invitee
-          ? <InviteToStream invitee={invitee} hostStream={hostStream}
+        {targetInvitee
+          ? <InviteToStream key={targetInvitee} invitee={targetInvitee} hostStream={hostStream}
+            onFindAnother={inline ? () => { setSelectedInvitee(undefined); setNotice(""); setError(""); } : undefined}
             busy={busy} onInvite={(stream, accountId) => void act(`/api/streams/${stream}/invite`, { accountId })} />
           : hostStream
             ? <form onSubmit={(event) => {
@@ -73,8 +77,14 @@ export default function StreamInvitations({ invitee, hostStream, activeStreamId,
                 setError("Enter a valid display ID.");
                 return;
               }
-              window.history.pushState(null, "", `/broadcasting/invitations/@${id}`);
-              window.dispatchEvent(new PopStateEvent("popstate"));
+              if (inline) {
+                setError("");
+                setNotice("");
+                setSelectedInvitee(`@${id}`);
+              } else {
+                window.history.pushState(null, "", `/broadcasting/invitations/@${id}`);
+                window.dispatchEvent(new PopStateEvent("popstate"));
+              }
             }}>
               <label>Display ID <input required value={displayID} autoCapitalize="none" spellCheck={false}
                 onChange={(event) => setDisplayID(event.target.value)} /></label>
@@ -93,9 +103,10 @@ export default function StreamInvitations({ invitee, hostStream, activeStreamId,
 }
 
 
-function InviteToStream({ invitee, hostStream, busy, onInvite }: {
+function InviteToStream({ invitee, hostStream, busy, onInvite, onFindAnother }: {
   invitee: string; hostStream?: { id: string; title: string };
   busy: boolean; onInvite: (stream: string, accountId: string) => void;
+  onFindAnother?: () => void;
 }) {
   const [profile, setProfile] = useState<{ accountId: string; displayId?: string; displayName?: string; eligible: boolean }>();
   const [error, setError] = useState("");
@@ -119,7 +130,8 @@ function InviteToStream({ invitee, hostStream, busy, onInvite }: {
   }, [invitee]);
 
   return <>
-    <AppLink href="/broadcasting/invitations">Find another user</AppLink>
+    {onFindAnother ? <button type="button" disabled={busy} onClick={onFindAnother}>Find another user</button>
+      : <AppLink href="/broadcasting/invitations">Find another user</AppLink>}
     {error && <p role="alert">{error}</p>}
     {profile && <p>Invite {profile.displayName || profile.displayId || "this user"}{profile.displayId && ` (@${profile.displayId})`}</p>}
     {profile && (!profile.eligible ? <p>This user cannot receive a broadcast invitation.</p> : hostStream

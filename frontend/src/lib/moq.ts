@@ -2,10 +2,10 @@ import { AuthorizationToken, SetupOptions, GroupOrder, LocationFilter, LocationF
 import type { FullTrackName, MoqtObject } from "moqtail";
 import { LiveTrackSource, MOQtailClient } from "moqtail/client";
 
-export const TEST_RELAY_URL = "https://relay-test.supurazako.com:4433";
+export const TEST_RELAY_URL = import.meta.env.VITE_RELAY_URL || "https://relay-test.supurazako.com:4433";
 
 export type MediaPublication = {
-  ready: Promise<void>;
+  announce: () => Promise<void>;
   addTrack: (name: FullTrackName) => { stop: () => void };
   write: (object: MoqtObject) => void;
   stop: () => Promise<void>;
@@ -17,7 +17,7 @@ export type RelaySession = {
     stream: ReadableStream<MoqtObject>;
     unsubscribe: () => Promise<void>;
   }>;
-  publishMedia: (names: readonly [FullTrackName, ...FullTrackName[]]) => MediaPublication;
+  publishMedia: (namespace: FullTrackName["namespace"]) => MediaPublication;
   disconnect: () => Promise<void>;
 };
 
@@ -59,10 +59,10 @@ export function connectRelay(
         },
       };
     },
-    publishMedia(names) {
-      const namespace = names[0].namespace;
+    publishMedia(namespace) {
       const sources = new Map<string, ReturnType<typeof registerTrack>>();
       let stopping: Promise<void> | undefined;
+      let ready: Promise<void> | undefined;
 
       function registerTrack(name: FullTrackName) {
         let controller: ReadableStreamDefaultController<MoqtObject> | undefined;
@@ -111,16 +111,13 @@ export function connectRelay(
         };
       }
 
-      for (const name of names) addTrack(name);
-
-      const ready = client.publishNamespace(namespace).then((result) => {
-        if (result instanceof RequestError) {
-          throw new Error("Relay rejected the media namespace");
-        }
-      });
-
       return {
-        ready,
+        announce() {
+          ready ??= client.publishNamespace(namespace).then((result) => {
+            if (result instanceof RequestError) throw new Error("Relay rejected the media namespace");
+          });
+          return ready;
+        },
         addTrack,
         write: (object) => sources.get(object.fullTrackName.toString())?.write(object),
         stop() {
@@ -129,7 +126,7 @@ export function connectRelay(
             stopping = (async () => {
               try {
                 await ready;
-                if (!closed) await client.unpublishNamespace(namespace);
+                if (ready && !closed) await client.unpublishNamespace(namespace);
               } finally {
                 for (const source of sources.values()) source.remove();
                 sources.clear();

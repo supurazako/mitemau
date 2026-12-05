@@ -1,6 +1,7 @@
 import { LOCProperties, Timestamp, VideoConfig, VideoFrameMarking } from "moqtail";
 import type { MoqtObject } from "moqtail";
 import type { PlaybackTimeline } from "./mediaTiming";
+import { createVideoPlaybackClock } from "./mediaTiming";
 import { CAMERA_VIDEO_CODEC } from "./videoEncoder";
 
 export function createCameraDecoder(
@@ -8,12 +9,13 @@ export function createCameraDecoder(
   timeline: PlaybackTimeline,
   onFrame: () => void,
   onError: (error: DOMException) => void,
-  onWaitingForAudio?: () => void,
+  onFirstFrameDecoded?: () => void,
 ) {
   const drawingContext = canvas.getContext("2d");
   if (!drawingContext) throw new Error("Could not initialize the canvas");
 
   const context = drawingContext;
+  const clock = createVideoPlaybackClock(timeline);
   const frames: VideoFrame[] = [];
   let animation: number | undefined;
   let finishDrain: (() => void) | undefined;
@@ -23,8 +25,8 @@ export function createCameraDecoder(
     animation = undefined;
     let due: VideoFrame | undefined;
     while (frames.length > 0) {
-      const time = timeline.presentationTime(frames[0].timestamp);
-      if (time === undefined || time > timeline.now()) break;
+      const time = clock.presentationTime(frames[0].timestamp);
+      if (time === undefined || time > clock.now()) break;
       due?.close();
       due = frames.shift();
     }
@@ -47,14 +49,13 @@ export function createCameraDecoder(
   let receivedDecodedFrame = false;
   const decoder = new VideoDecoder({
     output(frame) {
+      clock.observe(frame.timestamp);
       if (!receivedDecodedFrame) {
         receivedDecodedFrame = true;
-        const waitingForAudio = timeline.presentationTime(frame.timestamp) === undefined;
-        console.info("[video decode] first frame decoded", { waitingForAudio });
-        if (waitingForAudio) onWaitingForAudio?.();
+        onFirstFrameDecoded?.();
       }
       frames.push(frame);
-      // Bound the queue while waiting for an audio anchor or a visible tab.
+      // Bound the queue if playback falls behind or the tab is hidden.
       if (frames.length > 12) frames.shift()?.close();
       animation ??= requestAnimationFrame(render);
     },
@@ -97,12 +98,12 @@ export function createCameraDecoder(
       if (decoder.state === "configured") await decoder.flush();
       const last = frames.at(-1);
       if (!last) return;
-      const time = timeline.presentationTime(last.timestamp);
+      const time = clock.presentationTime(last.timestamp);
       if (time === undefined) return;
       await new Promise<void>((resolve) => {
         finishDrain = resolve;
         // A background tab may not get animation callbacks.
-        drainTimer = window.setTimeout(resolve, Math.max(0, time - timeline.now()) * 1000 + 50);
+        drainTimer = window.setTimeout(resolve, Math.max(0, time - clock.now()) * 1000 + 50);
       });
       window.clearTimeout(drainTimer);
     },

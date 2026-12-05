@@ -420,7 +420,7 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
   }
 
   return (
-    <main className={`registration${broadcastingPage && signedIn ? " account-studio" : ""}`}>
+    <main className={`registration${!accountPage ? " auth-page" : ""}${broadcastingPage && signedIn ? " account-studio" : ""}`}>
       <header className="page-heading">
         <h1>{headings[page]}</h1>
         {error && !(page === "/account" && signedIn) && <p role="alert">{error}</p>}
@@ -489,18 +489,17 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
                   notifySessionChange();
                 }}
               />
-              <section aria-label="Sign in with a Passkey">
-                <h2>Use a Passkey</h2>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void signIn()}
-                >
-                  Sign in with a Passkey
-                </button>
-              </section>
+              <button
+                className="passkey-sign-in"
+                type="button"
+                disabled={busy}
+                onClick={() => void signIn()}
+              >
+                Sign in with a Passkey
+              </button>
               <nav className="auth-links" aria-label="Other account options">
                 <AppLink href="/sign-up">Create an account</AppLink>
+                <AppLink href="/reset-password">Reset password</AppLink>
                 <AppLink href="/recover-account">Recover account</AppLink>
               </nav>
             </>
@@ -647,7 +646,9 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
                 </>
               )}
               </details>
-              <AppLink href="/sign-in">Back to sign in</AppLink>
+              <nav className="auth-links" aria-label="Other account options">
+                <AppLink href="/sign-in">Back to sign in</AppLink>
+              </nav>
             </>
           ) : resetPage ? (
             <PasswordReset />
