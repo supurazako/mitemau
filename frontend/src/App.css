@@ -585,6 +585,8 @@ a { color: var(--accent); }
 }
 .chat-heading h2 { margin: 0; }
 .chat-heading .chat-collapse { font-size: .8125rem; padding: .3rem .6rem; }
+.invitation-error { display: grid; justify-items: start; gap: .5rem; }
+.invitation-error p { margin: 0; }
 
 /* Theater mode: hide the site chrome and widen the video while keeping the right chat. */
 body.mitemau-theater .site-header { display: none; }

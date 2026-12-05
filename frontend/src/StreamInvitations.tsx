@@ -14,44 +14,70 @@ export default function StreamInvitations({ invitee, hostStream, activeStreamId,
   const [selectedInvitee, setSelectedInvitee] = useState<string>();
   const targetInvitee = inline ? selectedInvitee : invitee;
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
-  const generation = useRef(0);
+  const version = useRef(0);
+  const refreshRef = useRef<() => void>(() => {});
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const version = ++generation.current;
-    async function load() {
-      const pending = await fetch("/api/account/invitations", { signal: controller.signal });
-      if (!pending.ok) throw new Error("Could not load invitations.");
-      const list: Invitation[] = await pending.json();
-      if (!controller.signal.aborted && version === generation.current) {
+  // Every list request carries a version. Only the latest one may apply, so a
+  // late poll cannot restore an invitation that was already accepted.
+  async function loadInvitations(signal?: AbortSignal) {
+    const request = ++version.current;
+    try {
+      const response = await fetch("/api/account/invitations", { signal, cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load invitations.");
+      const list: Invitation[] = await response.json();
+      if (request === version.current) {
         setInvitations(list);
+        setLoading(false);
+        setLoaded(true);
+        setError("");
+      }
+    } catch (cause) {
+      if (request === version.current && !signal?.aborted) {
+        setLoading(false);
+        setError(cause instanceof Error ? cause.message : String(cause));
       }
     }
-    void load().catch((cause) => { if (!controller.signal.aborted && version === generation.current) setError(String(cause)); });
-    return () => controller.abort();
+  }
+
+  // Poll independently of the studio stream so new invitations appear without
+  // a reload. Polling never touches media, the selected stream or typed input.
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    let timer: number | undefined;
+    async function poll() {
+      await loadInvitations(controller.signal);
+      if (active) timer = window.setTimeout(() => void poll(), 5000);
+    }
+    refreshRef.current = () => { setLoading(true); void loadInvitations(); };
+    void poll();
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
   }, []);
 
   async function act(path: string, body: object) {
     if (running.current) return;
     running.current = true;
-    const version = ++generation.current;
+    version.current++;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!response.ok) throw new Error((await response.json()).error || "Could not update invitation.");
-      const pending = await fetch("/api/account/invitations");
-      if (!pending.ok) throw new Error("Could not load invitations.");
-      const list: Invitation[] = await pending.json();
-      if (version === generation.current) setInvitations(list);
+      await loadInvitations();
       setNotice(path.endsWith("/invite") ? "Invitation sent" : "Invitation accepted");
       onChanged();
-    } catch (cause) { if (version === generation.current) setError(String(cause)); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { running.current = false; setBusy(false); }
   }
 
@@ -59,7 +85,11 @@ export default function StreamInvitations({ invitee, hostStream, activeStreamId,
     <section className="studio-panel">
       <h3>Collaboration invitations</h3>
       {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <div className="invitation-error" role="alert">
+        <p>{error}</p>
+        <button type="button" onClick={() => refreshRef.current()}>Try again</button>
+      </div>}
+      {loading && !loaded && <p role="status">Loading invitations…</p>}
       {!canPublish && <p role="status">
         Broadcasting permission is unavailable for this account, so invitations cannot be accepted.
         Check your <AppLink href="/broadcasting">studio</AppLink> for details.
@@ -96,7 +126,7 @@ export default function StreamInvitations({ invitee, hostStream, activeStreamId,
         </li>)}</ul>}
         {invitations.some(invitation => activeStreamId && invitation.id !== activeStreamId) &&
           <p>End or leave your current stream before joining another.</p>}
-        {invitations.length === 0 && <p>No pending invitations</p>}
+        {invitations.length === 0 && loaded && !loading && !error && <p>No pending invitations</p>}
       </>}
     </section>
   );
