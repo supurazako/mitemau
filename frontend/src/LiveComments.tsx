@@ -1,6 +1,6 @@
 import { useReportComposer } from "./lib/useReportComposer";
 import { PanelRightClose, Send } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FullTrackName } from "moqtail";
 import { AppLink } from "./AppLink";
 import IconButton from "./IconButton";
@@ -28,6 +28,10 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const [canDelete, setCanDelete] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteStatus, setDeleteStatus] = useState("");
+  const [detailComment, setDetailComment] = useState<string>();
+  const [authorNames, setAuthorNames] = useState<Record<string, string>>({});
+  const requestedAuthors = useRef(new Set<string>());
+  const detailPrefix = useId();
   const deletion = useRef<AbortController | null>(null);
   const pending = useRef<{ requestId: string; body: string } | null>(null);
   const running = useRef(false);
@@ -36,6 +40,21 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const postRequest = useRef<AbortController | null>(null);
   const characters = Array.from(body.trim()).length;
   const suspension = typeof permission === "object" ? permission.suspension : null;
+
+  useEffect(() => {
+    for (const { accountId } of snapshot?.comments ?? []) {
+      if (requestedAuthors.current.has(accountId)) continue;
+      requestedAuthors.current.add(accountId);
+      void fetch(`/api/public/users/${accountId}`, { credentials: "omit" })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const { displayName, displayId } = await response.json() as { displayName?: string; displayId?: string };
+          const name = displayName || (displayId ? `@${displayId}` : "");
+          if (name) setAuthorNames(current => ({ ...current, [accountId]: name }));
+        })
+        .catch(() => {});
+    }
+  }, [snapshot]);
 
   useEffect(() => {
     const lifetime = new AbortController();
@@ -111,7 +130,9 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
             }
           } finally { void objects.cancel().catch(() => {}); objects.releaseLock(); }
         } catch {
-          if (!lifetime.signal.aborted && !finished) setStatus("Reconnecting comments");
+          if (!lifetime.signal.aborted && !finished) {
+            setStatus(variant === "studio" && !bootstrapped ? "Could not load comments. Retrying…" : "Reconnecting comments");
+          }
         } finally {
           window.clearTimeout(timer); window.clearInterval(timer);
           connection.abort(); close?.();
@@ -122,7 +143,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     }
     void run();
     return () => { lifetime.abort(); postRequest.current?.abort(); };
-  }, [streamID]);
+  }, [streamID, variant]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -205,21 +226,31 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
       {onCollapse && <IconButton label="Hide chat" tip="below-end" onClick={onCollapse}
         icon={<PanelRightClose aria-hidden="true" />} />}
     </div>
-    <p className="chat-status" role="status">{status}</p>
+    {(variant === "public" || status !== "Comments connected") && <p className="chat-status" role="status">{status}</p>}
     <div className="comment-feed" role="region" aria-label="Recent comments" tabIndex={0} ref={view} onScroll={() => { const element = view.current; if (element) pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24; }}>
       {!ended && snapshot?.comments.length === 0 && <p>No comments yet.</p>}
       <ol>{snapshot?.comments.map((comment) => <li key={comment.id} data-comment-id={comment.id}>
-        <AppLink href={`/${comment.accountId}`}>{comment.accountId.slice(0, 10)}</AppLink>{" "}<time dateTime={comment.postedAt}>{new Date(comment.postedAt).toLocaleTimeString()}</time>
-        <p>{comment.body}</p>
-        {viewer.signedIn && comment.accountId !== viewer.accountId && <button type="button" aria-haspopup="dialog" onClick={() => openReport({ comment, streamId: streamID })}>Report comment</button>}
+        <p><button type="button" className="comment-author" aria-expanded={detailComment === comment.id}
+          aria-controls={`${detailPrefix}-${comment.id}`}
+          onClick={() => setDetailComment(current => current === comment.id ? undefined : comment.id)}>
+          {authorNames[comment.accountId] ?? comment.accountId.slice(0, 10)}
+        </button>{": "}{comment.body}</p>
+        <div className="comment-details" id={`${detailPrefix}-${comment.id}`} hidden={detailComment !== comment.id}>
+          <time dateTime={comment.postedAt}>{new Date(comment.postedAt).toLocaleString()}</time>
+          <AppLink href={`/${comment.accountId}`}>View profile</AppLink>
+          {viewer.signedIn && comment.accountId !== viewer.accountId && <button type="button" aria-haspopup="dialog"
+            onClick={() => openReport({ comment, streamId: streamID })}>Report comment</button>}
+        </div>
         {canDelete && !ended && <button type="button" disabled={deleting !== null} onClick={() => void removeComment(comment.id)} aria-label={`Delete comment by ${comment.accountId.slice(0, 10)} at ${new Date(comment.postedAt).toLocaleTimeString()}`}>{deleting === comment.id ? "Deleting…" : "Delete"}</button>}
       </li>)}</ol>
     </div>
     {suspension !== null && <p role="status">Posting suspended: {suspension}</p>}
     {!ended && permission === "signed-out" && <p><AppLink href="/sign-in">Sign in to post</AppLink></p>}
     {!ended && typeof permission === "object" && suspension === null && <form onSubmit={(event) => { event.preventDefault(); void post(); }}>
-      <label>Comment <textarea value={body} disabled={posting || suspension !== null} onChange={(event) => { setBody(event.target.value); pending.current = null; }} required /></label>
-      <p>{characters} / 500 · Latest 50 comments · One post per two seconds across all streams</p>
+      <label><span className="comment-input-label">Comment</span> <textarea aria-label={variant === "studio" ? "Comment" : undefined}
+        placeholder={variant === "studio" ? "Write a comment" : undefined}
+        value={body} disabled={posting || suspension !== null} onChange={(event) => { setBody(event.target.value); pending.current = null; }} required /></label>
+      <p>{characters} / 500{variant === "public" && " · Latest 50 comments · One post per two seconds across all streams"}</p>
       {variant === "public"
         ? <IconButton submit label="Post comment" text="Send" className="primary-action"
           disabled={posting || suspension !== null || characters === 0 || characters > 500}

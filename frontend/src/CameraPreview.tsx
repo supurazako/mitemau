@@ -1,5 +1,8 @@
 import { FullTrackName } from "moqtail";
-import { useEffect, useRef, useState } from "react";
+import { Info, Video } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { startCamera, stopCamera } from "./lib/camera";
 import { startVideoEncoding } from "./lib/videoEncoding";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
@@ -19,12 +22,25 @@ function createCameraObjectBuilders(namespace: string) {
   };
 }
 
-export default function CameraPreview({ publishing }: { publishing: BroadcastPublication | null }) {
+export default function CameraPreview({ publishing, liveStudio = false, onSendingChange, previewBadge, controlsTarget }: {
+  publishing: BroadcastPublication | null;
+  liveStudio?: boolean;
+  onSendingChange?: (sending: boolean) => void;
+  previewBadge?: ReactNode;
+  controlsTarget?: HTMLElement | null;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const current = useRef<{ close: () => void } | null>(null);
   const builders = useRef<ReturnType<typeof createCameraObjectBuilders> | null>(null);
   const [status, setStatus] = useState("Stopped");
   const [error, setError] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = useId();
+
+  useEffect(() => {
+    onSendingChange?.(status === "Running" && publishing !== null);
+    return () => onSendingChange?.(false);
+  }, [onSendingChange, publishing, status]);
 
   useEffect(() => () => {
     const capture = current.current;
@@ -111,22 +127,58 @@ export default function CameraPreview({ publishing }: { publishing: BroadcastPub
     }
   }
 
-  return (
-    <section aria-label="Camera and microphone">
-      <h4>2. Camera &amp; microphone</h4>
+  const controls = (
+    <div className="studio-camera-controls">
+      <h4><Video aria-hidden="true" className="studio-icon" />Camera &amp; microphone</h4>
       {error && <p role="alert">{error}</p>}
+      {status === "Stopped" && <p role="status">Camera and microphone off</p>}
       {status === "Starting" && <p role="status">Starting camera</p>}
-      {status === "Running" && publishing && <p className="live-badge">Sending camera and microphone</p>}
-      <video hidden={status === "Stopped"} ref={videoRef} aria-label="Local camera preview" autoPlay muted playsInline />
+      {status === "Running" && publishing && <p role="status">Sending camera and microphone</p>}
+      {status === "Running" && !publishing && <p className="preview-only" role="status">Local preview only — not sent to the stream</p>}
+      {!publishing && status !== "Running" && <p className="preview-only">Camera check only. Nothing is sent to viewers.</p>}
       <div className="studio-actions">
-        <button className={publishing ? "primary-action" : undefined} type="button"
-          disabled={status !== "Stopped"} onClick={() => void start()}>
+        {status === "Stopped" && <button className={publishing ? "primary-action" : undefined} type="button" onClick={() => void start()}>
           {publishing ? "Start camera and microphone" : "Preview camera"}
-        </button>
+        </button>}
         {status !== "Stopped" && <button type="button" onClick={stop}>
           {publishing ? "Stop camera and microphone" : "Stop preview"}
         </button>}
       </div>
+    </div>
+  );
+
+  return (
+    <section className="source-section studio-camera" aria-label="Camera and microphone">
+      <div className="studio-preview-region">
+        <div className="studio-preview" onPointerLeave={(event) => {
+          if (event.pointerType === "mouse" && !event.currentTarget.querySelector(":focus-visible")) setDetailsOpen(false);
+        }}>
+          <video hidden={status === "Stopped"} ref={videoRef} aria-label="Local camera preview" autoPlay muted playsInline />
+          {status === "Stopped" && <p>Camera preview off</p>}
+          {previewBadge && <div className="studio-preview-badge">{previewBadge}</div>}
+          {liveStudio && <>
+            <button type="button" className="studio-preview-detail-toggle" aria-label="Preview status"
+              aria-expanded={detailsOpen} aria-controls={detailsId}
+              onPointerEnter={(event) => { if (event.pointerType === "mouse") setDetailsOpen(true); }}
+              onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setDetailsOpen(true); }}
+              onBlur={() => setDetailsOpen(false)}
+              onClick={() => setDetailsOpen(open => !open)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && detailsOpen) {
+                  event.stopPropagation();
+                  setDetailsOpen(false);
+                }
+              }}>
+              <Info aria-hidden="true" size={16} />
+            </button>
+            <div id={detailsId} className="studio-preview-details" hidden={!detailsOpen}>
+              {status === "Running" ? publishing ? "Camera sending" : "Local check only"
+                : status === "Starting" ? "Camera starting" : "Camera not sending"}
+            </div>
+          </>}
+        </div>
+      </div>
+      {controlsTarget ? createPortal(controls, controlsTarget) : controls}
     </section>
   );
 }

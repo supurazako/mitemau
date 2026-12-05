@@ -1,13 +1,23 @@
 import { createPublishingSession } from "./lib/publishingSession";
+import { PlugZap } from "lucide-react";
 import CameraPreview from "./CameraPreview";
 import ScreenShare from "./ScreenShare";
 import { createBroadcastPublication } from "./lib/broadcastPublication";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { useRef, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { RelaySession } from "./lib/moq";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 
-export default function RelayConnection({ streamID }: { streamID: string }) {
+export type StudioDeviceStatus = { streamId: string; status: string; sending: boolean };
+
+export default function RelayConnection({ streamID, onDeviceStatus, previewBadge, controlsTarget }: {
+  streamID: string;
+  onDeviceStatus: (device: StudioDeviceStatus) => void;
+  previewBadge?: ReactNode;
+  controlsTarget?: HTMLElement | null;
+}) {
   const registrationRef = useRef<ReturnType<typeof createPublishingSession> | null>(null);
   const [publishing, setPublishing] = useState<BroadcastPublication | null>(null);
   const publicationRef = useRef<BroadcastPublication | null>(null);
@@ -15,6 +25,12 @@ export default function RelayConnection({ streamID }: { streamID: string }) {
   const connectionVersion = useRef(0);
   const clientRef = useRef<RelaySession | null>(null);
   const [status, setStatus] = useState("Disconnected");
+  const [cameraSending, setCameraSending] = useState(false);
+  const [screenSending, setScreenSending] = useState(false);
+
+  useEffect(() => {
+    onDeviceStatus({ streamId: streamID, status, sending: cameraSending || screenSending });
+  }, [cameraSending, onDeviceStatus, screenSending, status, streamID]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -115,32 +131,45 @@ export default function RelayConnection({ streamID }: { streamID: string }) {
     }
   }
 
-  return (
-    <section className="studio-panel studio-sender" aria-label="Your broadcast">
-      <h3>Your broadcast</h3>
-      <section>
-        <h4>1. Connect</h4>
-        <p role="status">{status}</p>
+  const connectionControls = (
+      <section id="studio-device" className="sender-connect">
+        <h3><PlugZap aria-hidden="true" className="studio-icon" /> This device</h3>
+        <p className="sender-connection" role="status">{status}</p>
+        {status === "Failed" && <p role="alert">Could not connect this device. Choose Connect to try again.</p>}
+        {status === "Disconnected" && <p>Connect to send media. This device is not sending anything.</p>}
         <div className="studio-actions">
-          <button
+          {status !== "Connected" && status !== "Disconnecting" && <button
             className="primary-action"
             type="button"
             disabled={status === "Connecting" || status === "Connected" || status === "Disconnecting"}
             onClick={() => void connect()}
           >
-            Connect
-          </button>
-          <button
+            <PlugZap aria-hidden="true" className="studio-icon" />Connect
+          </button>}
+          {(status === "Connected" || status === "Disconnecting") && <button
             type="button"
             disabled={status !== "Connected"}
             onClick={() => void disconnect()}
           >
             Disconnect my broadcast
-          </button>
+          </button>}
         </div>
       </section>
-      <CameraPreview key={publishing?.namespace ?? "offline"} publishing={publishing} />
-      {publishing && <ScreenShare key={publishing.namespace} publishing={publishing} />}
+  );
+  const unavailableScreen =
+    <section className="source-section studio-screen"><h4>Screen sharing</h4><p>Connect this device to share a screen.</p></section>;
+
+  return (
+    <section className="studio-panel studio-sender" aria-label="Your broadcast">
+      {controlsTarget ? createPortal(connectionControls, controlsTarget) : connectionControls}
+      <div className="sender-sources">
+        <CameraPreview key={publishing?.namespace ?? "offline"} publishing={publishing} liveStudio
+          onSendingChange={setCameraSending} previewBadge={previewBadge} controlsTarget={controlsTarget} />
+        {publishing
+          ? <ScreenShare key={publishing.namespace} publishing={publishing} onSendingChange={setScreenSending}
+              controlsTarget={controlsTarget} />
+          : controlsTarget ? createPortal(unavailableScreen, controlsTarget) : unavailableScreen}
+      </div>
     </section>
   );
 }

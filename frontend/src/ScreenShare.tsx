@@ -1,11 +1,17 @@
 import { FullTrackName } from "moqtail";
+import { MonitorUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { createCaptureTimeline } from "./lib/mediaTiming";
 import { startVideoEncoding } from "./lib/videoEncoding";
 import { createVideoObjectBuilder } from "./lib/videoObjects";
 
-export default function ScreenShare({ publishing }: { publishing: BroadcastPublication }) {
+export default function ScreenShare({ publishing, onSendingChange, controlsTarget }: {
+  publishing: BroadcastPublication;
+  onSendingChange: (sending: boolean) => void;
+  controlsTarget?: HTMLElement | null;
+}) {
   const { namespace } = publishing;
   const builder = useRef<{
     namespace: string;
@@ -14,6 +20,11 @@ export default function ScreenShare({ publishing }: { publishing: BroadcastPubli
   const current = useRef<{ close: () => void } | null>(null);
   const [status, setStatus] = useState("Screen not shared");
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    onSendingChange(status === "Sharing screen");
+    return () => onSendingChange(false);
+  }, [onSendingChange, status]);
 
   useEffect(() => () => {
     const share = current.current;
@@ -99,17 +110,18 @@ export default function ScreenShare({ publishing }: { publishing: BroadcastPubli
     }
   }
 
-  return (
-    <section aria-label="Screen sharing">
-      <h4>3. Screen sharing</h4>
+  const controls = (
+    <section className="source-section studio-screen" aria-label="Screen sharing">
+      <h4><MonitorUp aria-hidden="true" className="studio-icon" />Screen sharing</h4>
       <p role="status">{status}</p>
       {error && <p role="alert">{error}</p>}
-      <button type="button" disabled={status !== "Screen not shared"} onClick={() => void start()}>
+      {status === "Screen not shared" && <button type="button" onClick={() => void start()}>
         Share screen
-      </button>
-      <button type="button" disabled={status !== "Sharing screen"} onClick={stop}>
+      </button>}
+      {status === "Sharing screen" && <button type="button" onClick={stop}>
         Stop sharing screen
-      </button>
+      </button>}
     </section>
   );
+  return controlsTarget ? createPortal(controls, controlsTarget) : controls;
 }

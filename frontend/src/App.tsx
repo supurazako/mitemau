@@ -29,6 +29,7 @@ export default function App() {
   return <ViewerProvider>
     <header className={user ? "site-header on-user-page" : "site-header"}>
       <AppLink href="/" className="site-name">Mitemau</AppLink>
+      {broadcasting && !invitations && <AppLink href="/" className="studio-home-link">Home</AppLink>}
       <nav aria-label="Main navigation">
         <AppLink href="/" aria-current={path === "/" ? "page" : undefined}>Live streams</AppLink>
         <AppLink href="/broadcasting" aria-current={broadcasting && !invitations ? "page" : undefined}>

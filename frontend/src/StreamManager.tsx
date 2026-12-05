@@ -1,12 +1,15 @@
 import LiveComments from "./LiveComments";
+import { RadioTower } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import SharedStreamViewer from "./SharedStreamViewer";
 import StreamInvitations from "./StreamInvitations";
 import RelayConnection from "./RelayConnection";
+import type { StudioDeviceStatus } from "./RelayConnection";
+import StudioLiveStatus from "./StudioLiveStatus";
+import StudioMenu from "./StudioMenu";
+import CameraPreview from "./CameraPreview";
 
-type Stream = { id: string; creatorId: string; publisherId: string; title: string; state: "ready" | "live" | "ended"; endReason?: string };
-
-const stateLabel: Record<Stream["state"], string> = { ready: "Ready to start", live: "Live", ended: "Ended" };
+type Stream = { id: string; creatorId: string; publisherId: string; title: string; state: "ready" | "live" | "ended"; startedAt?: string; endReason?: string };
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, body === undefined ? {} : {
@@ -17,11 +20,27 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   return result;
 }
 
+const mobileQuery = "(max-width: 40rem)";
+
+function useMobileStudio(invitationsPage: boolean) {
+  const [mobile, setMobile] = useState(() => window.matchMedia(mobileQuery).matches);
+  useEffect(() => {
+    const query = window.matchMedia(mobileQuery);
+    const update = () => setMobile(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return mobile && !invitationsPage;
+}
+
 export default function StreamManager({ invitationsPage, invitee }: { invitationsPage: boolean; invitee?: string }) {
+  const mobileStudio = useMobileStudio(invitationsPage);
+  const [sourcesTarget, setSourcesTarget] = useState<HTMLDivElement | null>(null);
   const [access, setAccess] = useState<{ status: string; reason?: string | null }>();
   const canPublish = access?.status === "approved";
   const suspended = access?.status === "suspended";
   const [streams, setStreams] = useState<Stream[]>([]);
+  const [device, setDevice] = useState<StudioDeviceStatus>();
   const [draftTitle, setDraftTitle] = useState<string | null>(null);
   // The account stream list is ordered newest first.
   const previousTitle = streams.find((stream) =>
@@ -37,6 +56,14 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
     ?? streams.find((stream) => stream.state === "ready");
   const endNotice = !current ? streams.find((stream) => stream.state === "ended")?.endReason : undefined;
   const isCreator = current && current.creatorId === current.publisherId;
+  const currentDevice = device?.streamId === current?.id ? device : undefined;
+  const live = current?.state === "live";
+  const canPreview = canPublish && !suspended && (!current || live);
+  const deviceNotice = currentDevice?.status === "Connected" ? currentDevice.sending ? "" : "No sources sending"
+    : currentDevice?.status === "Connecting" ? "Device connecting…"
+    : currentDevice?.status === "Disconnecting" ? "Device disconnecting…"
+    : currentDevice?.status === "Failed" ? "Connection failed · Not sending"
+    : "Device disconnected · Not sending";
 
   useEffect(() => {
     let active = true;
@@ -95,55 +122,86 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
 
   return (
     <>
-    <section hidden={invitationsPage || (suspended && !current && !error && !endNotice)} className="stream-studio"
+    <section hidden={invitationsPage || (suspended && !current && !error && !endNotice)}
+      className={`stream-studio${mobileStudio ? " studio-mobile-layout" : ""}`}
       aria-labelledby={suspended ? undefined : "stream-studio-heading"}>
       {!suspended && <header className="page-heading">
-        <h2 id="stream-studio-heading">Broadcast studio</h2>
+        <h2 id="stream-studio-heading"><RadioTower aria-hidden="true" className="studio-icon" /> Broadcast studio</h2>
       </header>}
       {access && !canPublish && !suspended &&
         <p role="status">You need broadcaster approval to create a stream or send media.</p>}
       {endNotice && <p role="status">Stream ended by staff: {endNotice}</p>}
       {error && <p role="alert">{error}</p>}
-      {canPublish && !suspended && !current && <div className="studio-setup">
-        <form className="studio-panel" onSubmit={(event) => { event.preventDefault(); void action("create"); }}>
-          <h3>Your channel is offline</h3>
-          <label>Stream title <input value={title} maxLength={200} required disabled={busy}
-            onChange={(event) => { pending.current = null; setDraftTitle(event.target.value); }} /></label>
-          <button className="primary-action" disabled={busy || !canPublish || !title.trim()}>Go live</button>
-        </form>
-      </div>}
-      {current && (
-        <section className="studio-current">
-          <header className="studio-panel">
-            <p className={current.state === "live" ? "live-badge" : "studio-state"} role="status">{stateLabel[current.state]}</p>
-            <h3>{current.title}</h3>
-            <p>{isCreator ? "You created this stream." : "You joined as a participant."}</p>
-            {current.endReason && <p role="status">Stream ended by staff: {current.endReason}</p>}
+      <section className="studio-current">
+        {(access || current) && <header className={`studio-panel stream-overview studio-channel-header${live ? " studio-live-header" : ""}`}>
+          <div className="stream-overview-head">
+            {(!mobileStudio || !canPreview) &&
+              <StudioLiveStatus key={current?.id ?? "offline"} live={live} startedAt={current?.startedAt} />}
+            {current && <h3>{current.title}</h3>}
+            {live && canPublish && deviceNotice && <p className="studio-device-summary" role="status">{deviceNotice}</p>}
+          </div>
+          {current && !isCreator && <p>Joined as a participant</p>}
+          {current?.endReason && <p role="status">Stream ended by staff: {current.endReason}</p>}
+          {current && <div className="stream-overview-actions">
+            {!mobileStudio && live && canPublish && <a className="studio-source-jump" href="#studio-device"
+              aria-label="Device & sources">Sources</a>}
             {!suspended && canPublish && isCreator && current.state === "ready" &&
               <button className="primary-action" disabled={busy} onClick={() => void action("start")}>Start stream</button>}
-            {current.state !== "ended" && <div className="studio-exit">
+            {(!mobileStudio || !isCreator) && <div className="studio-exit">
               {isCreator
                 ? <button className="danger-action" disabled={busy} onClick={() => {
                   if (window.confirm("End this stream for everyone? This stream cannot be restarted.")) void action("end");
                 }}>End stream for everyone</button>
                 : <button disabled={busy} onClick={() => void action("leave")}>Leave stream</button>}
             </div>}
-          </header>
-          {!suspended && current.state === "live" && <div className="watch-layout">
-            <div className="watch-media">
-              {canPublish && <RelayConnection key={`publish-${current.id}`} streamID={current.id} />}
-              <SharedStreamViewer key={`view-${current.id}`} streamID={current.id} ownAccountID={current.publisherId} />
-            </div>
-            <LiveComments key={`comments-${current.id}`} streamID={current.id} />
           </div>}
-        </section>
-      )}
+          {mobileStudio && <StudioMenu onSourcesTarget={setSourcesTarget}
+            sourcesNotice={!canPreview ? canPublish ? "Start the stream to connect this device." : "Broadcasting permission is unavailable." : undefined}
+            canEnd={!!current && !!isCreator} busy={busy} onEnd={() => void action("end")}
+            participants={!suspended && current && live
+              ? <SharedStreamViewer key={`view-${current.id}`} streamID={current.id} ownAccountID={current.publisherId} />
+              : undefined}
+            invitations={<StreamInvitations inline canPublish={canPublish}
+              hostStream={canPublish && isCreator && live ? current : undefined}
+              activeStreamId={live ? current?.id : undefined}
+              onChanged={() => { generation.current++; }} />} />}
+        </header>}
+        {canPublish && !suspended && !current && <div className="studio-setup">
+          <form className="studio-panel" onSubmit={(event) => { event.preventDefault(); void action("create"); }}>
+            <label>Stream title <input value={title} maxLength={200} required disabled={busy}
+              aria-describedby="studio-start-hint"
+              onChange={(event) => { pending.current = null; setDraftTitle(event.target.value); }} /></label>
+            <div className="studio-actions">
+              <button className="primary-action" aria-describedby="studio-start-hint"
+                disabled={busy || !canPublish || !title.trim()}>{busy ? "Starting stream…" : "Go live"}</button>
+              <p id="studio-start-hint">{busy ? "Opening the stream." : !title.trim()
+                ? "Enter a title to enable Go live."
+                : "Go live opens the channel. Connect this device to send media."}</p>
+            </div>
+          </form>
+          <div className="studio-panel studio-sender studio-preflight">
+            <CameraPreview publishing={null} controlsTarget={mobileStudio ? sourcesTarget : undefined}
+              previewBadge={mobileStudio ? <StudioLiveStatus live={false} /> : undefined} />
+          </div>
+        </div>}
+          {!suspended && current && live && <div className="studio-live-layout">
+            <div className="studio-live-side">
+              <LiveComments key={`comments-${current.id}`} streamID={current.id} />
+            </div>
+            {canPublish && <RelayConnection key={`publish-${current.id}`} streamID={current.id} onDeviceStatus={setDevice}
+              controlsTarget={mobileStudio ? sourcesTarget : undefined}
+              previewBadge={mobileStudio ? <StudioLiveStatus live startedAt={current.startedAt} /> : undefined} />}
+            {!mobileStudio && <div className="studio-live-participants">
+              <SharedStreamViewer key={`view-${current.id}`} streamID={current.id} ownAccountID={current.publisherId} />
+            </div>}
+          </div>}
+      </section>
     </section>
     <div hidden={!invitationsPage}>
-      <StreamInvitations key={invitee ?? ""} invitee={invitee} canPublish={canPublish}
+      {!mobileStudio && <StreamInvitations key={invitee ?? ""} invitee={invitee} canPublish={canPublish}
         hostStream={canPublish && isCreator && current?.state === "live" ? current : undefined}
         activeStreamId={current?.state === "live" ? current.id : undefined}
-        onChanged={() => { generation.current++; }} />
+        onChanged={() => { generation.current++; }} />}
     </div>
     </>
   );
