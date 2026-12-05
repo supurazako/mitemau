@@ -7,8 +7,10 @@ export function createAudioPlayback(
   context: AudioContext,
   timeline: PlaybackTimeline,
   onError: (error: DOMException) => void,
+  output?: AudioNode,
 ) {
   const sources = new Set<AudioBufferSourceNode>();
+  const destination = output ?? context.destination;
   let finishDrain: (() => void) | undefined;
   let activeReader: ReadableStreamDefaultReader<MoqtObject> | undefined;
 
@@ -28,7 +30,7 @@ export function createAudioPlayback(
         }
         const source = context.createBufferSource();
         source.buffer = buffer;
-        source.connect(context.destination);
+        source.connect(destination);
         source.onended = () => {
           source.disconnect();
           sources.delete(source);

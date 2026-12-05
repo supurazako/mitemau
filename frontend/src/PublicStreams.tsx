@@ -1,8 +1,10 @@
 import ReportUser from "./ReportUser";
 import LiveComments from "./LiveComments";
+import { PanelRightOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import CameraViewer from "./CameraViewer";
 import { AppLink } from "./AppLink";
+import IconButton from "./IconButton";
 import { useViewer } from "./lib/viewer";
 
 type PublicStream = { id: string; creatorId: string; title: string };
@@ -102,30 +104,49 @@ export function LiveList() {
 
 function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStream; accountID: string; profileName: string }) {
   const resource = usePublicResource<StreamDetail>(`/api/public/streams/${stream.id}`);
+  const [theater, setTheater] = useState(false);
+  const [chatOpen, setChatOpen] = useState(true);
+  const title = resource.data?.stream.title ?? stream.title;
+  useEffect(() => {
+    document.body.classList.toggle("mitemau-theater", theater);
+    return () => document.body.classList.remove("mitemau-theater");
+  }, [theater]);
   return <div className="public-watch" data-stream-id={stream.id}>
-    <header className="page-heading">
-      {!resource.unavailable && <span className="live-badge">Live</span>}
-      <h1>{resource.data?.stream.title ?? stream.title}</h1>
-      <p className="account-id">Watching from {profileName}’s page</p>
-      <ReportUser targetId={accountID} streamId={stream.id} streamTitle={stream.title} />
-    </header>
     {resource.loading && !resource.data && <p className="public-notice" role="status">Loading stream…</p>}
     <LoadError message={resource.error} reload={resource.reload} />
     {resource.unavailable && <div className="public-notice">
       <p role="status">This stream is unavailable or has ended.</p>
       <AppLink href="/">Browse live streams</AppLink>
     </div>}
-    {resource.data && <div className="watch-layout">
-      <div className="watch-media">
+    {resource.data && <div className={chatOpen ? "watch-layout" : "watch-layout chat-closed"}>
+      <div className="watch-media stream-media">
         {resource.data.participants.length === 0 && <p className="public-notice" role="status">No participants are available.</p>}
         {resource.data.participants.map((participant) => <section className="participant" key={participant.accountId}>
-          <h2><AppLink href={`/${participant.accountId}`}>Participant {participant.accountId.slice(0, 12)}</AppLink></h2>
           {participant.namespace
-            ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} />
-            : <p role="status">{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not sharing"}</p>}
+            ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} />
+            : <p className="participant-status" role="status">{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not sharing"}</p>}
         </section>)}
+        <header className="stream-info">
+          <div className="stream-heading">
+            {!resource.unavailable && <span className="live-badge">Live</span>}
+            <h1 className="stream-title">{title}</h1>
+          </div>
+          <p className="streamer"><AppLink href={`/${accountID}`}>{profileName}</AppLink></p>
+          <details className="stream-details">
+            <summary>Details</summary>
+            <ul>
+              {resource.data.participants.map((participant) => <li key={participant.accountId}>
+                <AppLink href={`/${participant.accountId}`}>Participant {participant.accountId.slice(0, 12)}</AppLink>
+                {" · "}{participant.publishingState === "disconnected" ? "Connection lost" : participant.namespace ? "Sharing" : "Not sharing"}
+              </li>)}
+            </ul>
+          </details>
+          <ReportUser targetId={accountID} streamId={stream.id} streamTitle={stream.title} />
+        </header>
+        {!chatOpen && <IconButton label="Show chat" text="Chat" className="chat-reopen"
+          onClick={() => setChatOpen(true)} icon={<PanelRightOpen aria-hidden="true" />} />}
       </div>
-      <LiveComments streamID={stream.id} />
+      <LiveComments streamID={stream.id} variant="public" onCollapse={() => setChatOpen(false)} />
     </div>}
   </div>;
 }
@@ -135,9 +156,9 @@ export function UserPage({ accountID }: { accountID: string }) {
   const resource = usePublicResource<UserStream>(`/api/public/${accountID.length === 64 ? "users" : "profiles"}/${accountID}`);
   const profile = resource.data;
   const profileName = profile?.displayName || profile?.displayId || "User";
-  return <main className="public-page">
+  return <main className="public-page public-user-page">
     {!profile?.stream && <h1>{profileName}</h1>}
-    {profile?.displayId && <p>@{profile.displayId}</p>}
+    {profile?.displayId && !profile?.stream && <p>@{profile.displayId}</p>}
     {resource.loading && !resource.data && <p className="public-notice" role="status">Loading user stream…</p>}
     <LoadError message={resource.error} reload={resource.reload} />
     {resource.unavailable && <p role="status">User not found.</p>}

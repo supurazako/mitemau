@@ -1,6 +1,7 @@
 import ReportComposer from "./ReportComposer";
 import "./App.css";
 import AccountPage from "./AccountPage";
+import { RadioTower, UserRound } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { AppLink } from "./AppLink";
 import { LiveList, UserPage } from "./PublicStreams";
@@ -26,12 +27,16 @@ export default function App() {
   else page = <main className="public-page"><h1>Page not found</h1><AppLink href="/">Browse live streams</AppLink></main>;
 
   return <ViewerProvider>
-    <header className="site-header">
+    <header className={user ? "site-header on-user-page" : "site-header"}>
       <AppLink href="/" className="site-name">Mitemau</AppLink>
       <nav aria-label="Main navigation">
         <AppLink href="/" aria-current={path === "/" ? "page" : undefined}>Live streams</AppLink>
-        <AppLink href="/broadcasting" aria-current={broadcasting && !invitations ? "page" : undefined}>Broadcasting</AppLink>
-        <AppLink href="/account" aria-current={path === "/account" ? "page" : undefined}>Account</AppLink>
+        <AppLink href="/broadcasting" aria-current={broadcasting && !invitations ? "page" : undefined}>
+          {user && <RadioTower aria-hidden="true" className="nav-icon" />}Broadcasting
+        </AppLink>
+        <AppLink href="/account" aria-current={path === "/account" ? "page" : undefined}>
+          {user && <UserRound aria-hidden="true" className="nav-icon" />}Account
+        </AppLink>
       </nav>
     </header>
     <ReportComposer key={accountPage ? "/account" : path}>{page}</ReportComposer>

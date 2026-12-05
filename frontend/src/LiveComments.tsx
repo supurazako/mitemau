@@ -1,7 +1,9 @@
 import { useReportComposer } from "./lib/useReportComposer";
+import { PanelRightClose, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FullTrackName } from "moqtail";
 import { AppLink } from "./AppLink";
+import IconButton from "./IconButton";
 import { useViewer } from "./lib/viewer";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 import { newerComments, parseCommentSnapshot, untilAborted } from "./lib/comments";
@@ -13,7 +15,7 @@ async function pause(signal: AbortSignal) {
   finally { window.clearTimeout(timer); }
 }
 
-export default function LiveComments({ streamID }: { streamID: string }) {
+export default function LiveComments({ streamID, onCollapse, variant = "studio" }: { streamID: string; onCollapse?: () => void; variant?: "public" | "studio" }) {
   const openReport = useReportComposer();
   const viewer = useViewer();
   const [snapshot, setSnapshot] = useState<CommentSnapshot>();
@@ -198,7 +200,11 @@ export default function LiveComments({ streamID }: { streamID: string }) {
   }
 
   return <section className="live-comments" aria-label="Live comments">
-    <h2>Live chat</h2>
+    <div className="chat-heading">
+      <h2>Live chat</h2>
+      {onCollapse && <IconButton label="Hide chat" tip="below-end" onClick={onCollapse}
+        icon={<PanelRightClose aria-hidden="true" />} />}
+    </div>
     <p className="chat-status" role="status">{status}</p>
     <div className="comment-feed" role="region" aria-label="Recent comments" tabIndex={0} ref={view} onScroll={() => { const element = view.current; if (element) pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24; }}>
       {!ended && snapshot?.comments.length === 0 && <p>No comments yet.</p>}
@@ -214,7 +220,11 @@ export default function LiveComments({ streamID }: { streamID: string }) {
     {!ended && typeof permission === "object" && suspension === null && <form onSubmit={(event) => { event.preventDefault(); void post(); }}>
       <label>Comment <textarea value={body} disabled={posting || suspension !== null} onChange={(event) => { setBody(event.target.value); pending.current = null; }} required /></label>
       <p>{characters} / 500 · Latest 50 comments · One post per two seconds across all streams</p>
-      <button className="primary-action" disabled={posting || suspension !== null || characters === 0 || characters > 500}>Post comment</button>
+      {variant === "public"
+        ? <IconButton submit label="Post comment" text="Send" className="primary-action"
+          disabled={posting || suspension !== null || characters === 0 || characters > 500}
+          icon={<Send aria-hidden="true" />} />
+        : <button className="primary-action" disabled={posting || suspension !== null || characters === 0 || characters > 500}>Post comment</button>}
     </form>}
     {deleteStatus && <p role="status">{deleteStatus}</p>}
     {postStatus && <p role="status">{postStatus}</p>}

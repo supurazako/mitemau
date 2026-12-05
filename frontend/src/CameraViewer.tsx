@@ -1,6 +1,8 @@
 import { FullTrackName } from "moqtail";
-import { useEffect, useRef, useState } from "react";
+import { Layers, Maximize, Minimize, RectangleHorizontal, RotateCw, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
+import IconButton from "./IconButton";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 import type { RelaySession } from "./lib/moq";
 import { createAudioPlayback } from "./lib/audioPlayback";
@@ -59,17 +61,30 @@ function useVideoSource(
   return enabled && playing;
 }
 
-export default function CameraViewer({ initialNamespace: namespace }: { initialNamespace: string }) {
+export default function CameraViewer({ initialNamespace: namespace, variant = "studio", theater = false, onToggleTheater }: {
+  initialNamespace: string;
+  variant?: "public" | "studio";
+  theater?: boolean;
+  onToggleTheater?: () => void;
+}) {
+  const publicMode = variant === "public";
   const [session, setSession] = useState<ViewerSession | null>(null);
-  const [connection, setConnection] = useState("Connecting to stream");
+  const [connection, setConnection] = useState("Connecting to video");
   const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [screenEnabled, setScreenEnabled] = useState(true);
   const [preferredMain, setPreferredMain] = useState<VideoSource>("screen");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [audioRunning, setAudioRunning] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const cameraCanvas = useRef<HTMLCanvasElement>(null);
   const screenCanvas = useRef<HTMLCanvasElement>(null);
+  const player = useRef<HTMLDivElement>(null);
+  const gain = useRef<GainNode | null>(null);
+  const panelId = useId();
   const cameraPlaying = useVideoSource(session, namespace, "camera", cameraEnabled, cameraCanvas);
   const screenPlaying = useVideoSource(session, namespace, "screen", screenEnabled, screenCanvas);
 
@@ -84,12 +99,13 @@ export default function CameraViewer({ initialNamespace: namespace }: { initialN
       active = false;
       audio?.removeEventListener("statechange", updateAudioState);
       if (audio && audio.state !== "closed") void audio.close().catch(console.error);
+      gain.current = null;
       void relay?.disconnect().catch(console.error);
     }
     function disconnected() {
       if (!active) return;
       setSession(null);
-      setConnection("Disconnected");
+      setConnection("Video disconnected");
       setAudioRunning(false);
       close();
     }
@@ -99,6 +115,9 @@ export default function CameraViewer({ initialNamespace: namespace }: { initialN
       audio.addEventListener("statechange", updateAudioState);
       void audio.resume().catch(() => {});
       const timeline = createPlaybackTimeline(audio);
+      gain.current = audio.createGain();
+      gain.current.gain.value = 1;
+      gain.current.connect(audio.destination);
       const viewerRelay = connectRelay(TEST_RELAY_URL, disconnected);
       relay = viewerRelay;
       const viewerAudio = audio;
@@ -119,13 +138,17 @@ export default function CameraViewer({ initialNamespace: namespace }: { initialN
   }, [namespace, connectionAttempt]);
 
   useEffect(() => {
+    if (gain.current) gain.current.gain.value = muted ? 0 : volume;
+  }, [session, muted, volume]);
+
+  useEffect(() => {
     if (!session || !soundEnabled || !audioRunning) return;
     const abort = new AbortController();
     void watchTrack(session.relay, FullTrackName.tryNew(namespace, "audio"), abort.signal, async (stream) => {
       const playback = createAudioPlayback(session.audio, session.timeline, (error) => {
         console.error("Could not decode audio", error);
         playback.stop();
-      });
+      }, gain.current ?? undefined);
       abort.signal.addEventListener("abort", playback.stop, { once: true });
       try {
         await playback.play(stream);
@@ -138,6 +161,27 @@ export default function CameraViewer({ initialNamespace: namespace }: { initialN
     return () => { abort.abort(); session.timeline.clearAudio(); };
   }, [audioRunning, namespace, session, soundEnabled]);
 
+  useEffect(() => {
+    const update = () => setFullscreen(document.fullscreenElement === player.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void player.current?.requestFullscreen().catch(console.error);
+  }
+
+  function toggleMute() {
+    if (!soundOn) {
+      setSoundEnabled(true);
+      setMuted(false);
+      void session?.audio.resume().catch(console.error);
+    } else {
+      setMuted((value) => !value);
+    }
+  }
+
   const bothPlaying = cameraPlaying && screenPlaying;
   const videoPlaying = cameraPlaying || screenPlaying;
   const main = bothPlaying ? preferredMain : screenPlaying ? "screen" : "camera";
@@ -145,38 +189,95 @@ export default function CameraViewer({ initialNamespace: namespace }: { initialN
   const videoStatus = connection || (videoPlaying ? "Playing"
     : cameraEnabled || screenEnabled ? "Waiting for video" : "Video stopped");
 
+  const sources: Array<{ source: VideoSource; label: string; playing: boolean; enabled: boolean; onToggle: () => void }> = [
+    { source: "camera", label: "Camera", playing: cameraPlaying, enabled: cameraEnabled, onToggle: () => setCameraEnabled(!cameraEnabled) },
+    { source: "screen", label: "Screen share", playing: screenPlaying, enabled: screenEnabled, onToggle: () => setScreenEnabled(!screenEnabled) },
+  ];
+
+  const sourcePanel = sourcesOpen && (
+    <div className="source-panel" id={panelId} role="group" aria-label="Video sources">
+      {sources.map(({ source, label, playing, enabled, onToggle }) => (
+        <div className="source-row" key={source}>
+          <span className="source-name">{label}</span>
+          <span className="source-state" data-state={playing ? "playing" : !session ? "disconnected" : enabled ? "waiting" : "stopped"}>
+            {bothPlaying && (main === source ? "Main video · " : "Small window · ")}
+            {playing ? "Playing" : !session ? "Not connected" : enabled ? "Waiting for video" : "Stopped"}
+          </span>
+          <button type="button" disabled={!session} onClick={onToggle}>
+            {enabled ? `Stop ${label.toLowerCase()}` : `Resume ${label.toLowerCase()}`}
+          </button>
+        </div>
+      ))}
+      {bothPlaying && <button type="button" className="swap-main" onClick={() => setPreferredMain(main === "screen" ? "camera" : "screen")}>
+        Swap main video
+      </button>}
+    </div>
+  );
+
   return (
-    <div className="stream-player">
+    <div className={publicMode ? "stream-player public-player" : "stream-player"} ref={player}
+      onKeyDown={(event) => { if (event.key === "Escape") setSourcesOpen(false); }}>
       <div className="video-stage">
         <canvas ref={screenCanvas} aria-label="Remote shared screen" hidden={!screenPlaying}
           className={main === "screen" ? "main-video" : "video-inset"} />
         <canvas ref={cameraCanvas} aria-label="Remote camera video" hidden={!cameraPlaying}
           className={main === "camera" ? "main-video" : "video-inset"} />
         <p role="status" className={videoPlaying ? "player-sr-only" : "player-status"}>{videoStatus}</p>
+        {publicMode ? (
+          <div className="video-controls" role="group" aria-label="Playback controls">
+            <div className="control-cluster control-left">
+              <IconButton label={!soundOn ? "Enable sound" : muted ? "Unmute" : "Mute"} pressed={muted} tip="start"
+                disabled={!session} onClick={toggleMute}
+                icon={muted || !soundOn ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />} />
+              <input className="volume-control" type="range" min={0} max={1} step={0.05}
+                value={muted ? 0 : volume}
+                onChange={(event) => { setMuted(false); setVolume(Number(event.target.value)); }}
+                aria-label="Volume" disabled={!session || !soundOn} />
+              {connection === "Video disconnected" && <IconButton label="Reconnect" text="Reconnect"
+                onClick={() => {
+                  setConnection("Connecting to video");
+                  setConnectionAttempt((attempt) => attempt + 1);
+                }}
+                icon={<RotateCw aria-hidden="true" />} />}
+            </div>
+            <div className="control-cluster control-right">
+              <IconButton label="Video sources" text="Video sources" expanded={sourcesOpen} controls={panelId} haspopup
+                onClick={() => setSourcesOpen((open) => !open)}
+                icon={<Layers aria-hidden="true" />} />
+              {onToggleTheater && <IconButton label={theater ? "Exit theater" : "Theater"} pressed={theater} tip="end"
+                onClick={onToggleTheater}
+                icon={<RectangleHorizontal aria-hidden="true" fill={theater ? "currentColor" : "none"} />} />}
+              <IconButton label={fullscreen ? "Exit full screen" : "Full screen"} pressed={fullscreen} tip="end"
+                onClick={toggleFullscreen}
+                icon={fullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />} />
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="source-menu-toggle" aria-haspopup="true" aria-expanded={sourcesOpen}
+            aria-controls={panelId} onClick={() => setSourcesOpen((open) => !open)}>
+            Video sources
+          </button>
+        )}
       </div>
-      <div className="player-controls" role="group" aria-label="Playback controls">
-        <button type="button" onClick={() => setCameraEnabled(!cameraEnabled)}>
-          {cameraEnabled ? "Stop camera" : "Play camera"}
-        </button>
-        <button type="button" onClick={() => setScreenEnabled(!screenEnabled)}>
-          {screenEnabled ? "Stop screen" : "Play screen"}
-        </button>
+      {!publicMode && sourcePanel}
+      {!publicMode && <div className="player-controls" role="group" aria-label="Playback controls">
         <button type="button" disabled={!session} onClick={() => {
           setSoundEnabled(!soundOn);
           if (!soundOn) void session?.audio.resume().catch(console.error);
         }}>
           {soundOn ? "Mute sound" : "Enable sound"}
         </button>
-        {bothPlaying && <button type="button" onClick={() => setPreferredMain(main === "screen" ? "camera" : "screen")}>
-          Swap main video
-        </button>}
-        {connection === "Disconnected" && <button type="button" onClick={() => {
-          setConnection("Connecting to stream");
-          setConnectionAttempt(attempt => attempt + 1);
+        <button type="button" onClick={toggleFullscreen}>
+          {fullscreen ? "Exit full screen" : "Full screen"}
+        </button>
+        {connection === "Video disconnected" && <button type="button" onClick={() => {
+          setConnection("Connecting to video");
+          setConnectionAttempt((attempt) => attempt + 1);
         }}>
           Reconnect
         </button>}
-      </div>
+      </div>}
+      {publicMode && sourcePanel}
     </div>
   );
 }
