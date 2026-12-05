@@ -1,5 +1,5 @@
 import { Check, Link } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { copyToClipboard } from "./lib/share";
 
 // Copies an existing public participant page URL. The note explains that the
@@ -9,16 +9,18 @@ export default function CopyLink({ url, note }: { url: string; note?: string }) 
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const input = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (state !== "failed") return;
+    input.current?.focus();
+    input.current?.select();
+  }, [state]);
+
   async function copy() {
     if (await copyToClipboard(url, navigator.clipboard)) {
       setState("copied");
       return;
     }
     setState("failed");
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.select();
-    });
   }
 
   return (
