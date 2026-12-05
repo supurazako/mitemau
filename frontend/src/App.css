@@ -583,6 +583,32 @@ a { color: var(--accent); }
   color: var(--text-h);
   background: var(--bg);
 }
+/* #71 prototype: HLS fallback player and WebRTC ingest panel (flags default off). */
+.hls-fallback { display: grid; background: #101015; color: #fff; }
+.hls-fallback video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #101015; }
+.hls-fallback-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem .75rem;
+  padding: .5rem .75rem;
+}
+.hls-badge { font-size: .8125rem; font-weight: 650; }
+.hls-fallback-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.hls-fallback-actions button {
+  font: inherit;
+  font-size: .8125rem;
+  padding: .3rem .55rem;
+  color: #fff;
+  background: rgb(0 0 0 / 45%);
+  border: 1px solid #ffffff60;
+  border-radius: .375rem;
+  cursor: pointer;
+}
+.hls-fallback > p { margin: .5rem .75rem; }
+.whip-ingest { border-style: dashed; }
+.whip-hls-url { overflow-wrap: anywhere; font-size: .875rem; }
 .public-watch .stream-info {
   padding-inline: clamp(.75rem, 1.5vw, 1.25rem);
   padding-block-end: .5rem;
@@ -798,6 +824,7 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 .studio-source-jump { display: none; }
 .studio-live-side { grid-area: chat; min-width: 0; }
 .studio-live-participants { grid-area: participants; min-width: 0; }
+.studio-live-device { grid-area: device; display: grid; gap: .75rem; min-width: 0; scroll-margin-top: 9rem; }
 .studio-live-layout > .studio-sender { grid-area: device; scroll-margin-top: 9rem; }
 .studio-live-layout:not(:has(.studio-sender)) { grid-template-areas: "participants chat"; }
 .studio-live-side .live-comments { display: grid; gap: .25rem; padding: .75rem; }

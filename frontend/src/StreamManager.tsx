@@ -9,6 +9,8 @@ import StudioLiveStatus from "./StudioLiveStatus";
 import StudioMenu from "./StudioMenu";
 import CameraPreview from "./CameraPreview";
 import CopyLink from "./CopyLink";
+import WhipIngest from "./WhipIngest";
+import { WHIP_INGEST_ENABLED } from "./lib/hls";
 import { participantWatchURL } from "./lib/share";
 import { useViewer } from "./lib/viewer";
 
@@ -194,9 +196,13 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
             <div className="studio-live-side">
               <LiveComments key={`comments-${current.id}`} streamID={current.id} />
             </div>
-            {canPublish && <RelayConnection key={`publish-${current.id}`} streamID={current.id} onDeviceStatus={setDevice}
-              controlsTarget={mobileStudio ? sourcesTarget : undefined}
-              previewBadge={mobileStudio ? <StudioLiveStatus live startedAt={current.startedAt} /> : undefined} />}
+            {canPublish && <div className="studio-live-device">
+              {WHIP_INGEST_ENABLED && viewer.accountId &&
+                <WhipIngest key={`whip-${current.id}`} streamID={current.id} accountID={viewer.accountId} />}
+              <RelayConnection key={`publish-${current.id}`} streamID={current.id} onDeviceStatus={setDevice}
+                controlsTarget={mobileStudio ? sourcesTarget : undefined}
+                previewBadge={mobileStudio ? <StudioLiveStatus live startedAt={current.startedAt} /> : undefined} />
+            </div>}
             {!mobileStudio && <div className="studio-live-participants">
               <SharedStreamViewer key={`view-${current.id}`} streamID={current.id} ownAccountID={current.publisherId} />
             </div>}

@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 import CameraViewer from "./CameraViewer";
 import { AppLink } from "./AppLink";
 import CopyLink from "./CopyLink";
+import HlsFallback from "./HlsFallback";
 import IconButton from "./IconButton";
+import { hlsURL } from "./lib/hls";
 import { publicWatchURL } from "./lib/share";
 import { useViewer } from "./lib/viewer";
 
@@ -123,11 +125,16 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
     {resource.data && <div className={chatOpen ? "watch-layout" : "watch-layout chat-closed"}>
       <div className="watch-media stream-media">
         {resource.data.participants.length === 0 && <p className="public-notice" role="status">No participants are available.</p>}
-        {resource.data.participants.map((participant) => <section className="participant" key={participant.accountId}>
-          {participant.namespace
-            ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} />
-            : <p className="participant-status" role="status">{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not sharing"}</p>}
-        </section>)}
+        {resource.data.participants.map((participant) => {
+          const hls = hlsURL(stream.id, participant.accountId);
+          return <section className="participant" key={participant.accountId}>
+            {participant.namespace
+              ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} hlsUrl={hls ?? undefined} />
+              : hls
+                ? <div className="stream-player public-player"><HlsFallback src={hls} onRetryMoq={() => resource.reload()} /></div>
+                : <p className="participant-status" role="status">{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not sharing"}</p>}
+          </section>;
+        })}
         <header className="stream-info">
           <div className="stream-heading">
             {!resource.unavailable && <span className="live-badge">Live</span>}

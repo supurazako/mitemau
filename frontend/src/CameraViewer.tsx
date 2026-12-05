@@ -3,6 +3,8 @@ import { Layers, Maximize, Minimize, RectangleHorizontal, RotateCw, Volume2, Vol
 import { useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import IconButton from "./IconButton";
+import HlsFallback from "./HlsFallback";
+import { HLS_FALLBACK_ENABLED, HLS_FIRST_FRAME_TIMEOUT_MS } from "./lib/hls";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 import type { RelaySession } from "./lib/moq";
 import { createAudioPlayback } from "./lib/audioPlayback";
@@ -61,11 +63,12 @@ function useVideoSource(
   return enabled && playing;
 }
 
-export default function CameraViewer({ initialNamespace: namespace, variant = "studio", theater = false, onToggleTheater }: {
+export default function CameraViewer({ initialNamespace: namespace, variant = "studio", theater = false, onToggleTheater, hlsUrl }: {
   initialNamespace: string;
   variant?: "public" | "studio";
   theater?: boolean;
   onToggleTheater?: () => void;
+  hlsUrl?: string;
 }) {
   const publicMode = variant === "public";
   const [session, setSession] = useState<ViewerSession | null>(null);
@@ -81,13 +84,28 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [layout, setLayout] = useState<"inset" | "split">("inset");
   const [fullscreen, setFullscreen] = useState(false);
+  const [fallbackTimedOut, setFallbackTimedOut] = useState(false);
   const cameraCanvas = useRef<HTMLCanvasElement>(null);
   const screenCanvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLDivElement>(null);
   const gain = useRef<GainNode | null>(null);
   const panelId = useId();
-  const cameraPlaying = useVideoSource(session, namespace, "camera", cameraEnabled, cameraCanvas);
-  const screenPlaying = useVideoSource(session, namespace, "screen", screenEnabled, screenCanvas);
+  const hlsAvailable = publicMode && HLS_FALLBACK_ENABLED && !!hlsUrl;
+  const hlsActive = hlsAvailable && (fallbackTimedOut || connection === "Video disconnected");
+  const cameraPlaying = useVideoSource(session, namespace, "camera", cameraEnabled && !hlsActive, cameraCanvas);
+  const screenPlaying = useVideoSource(session, namespace, "screen", screenEnabled && !hlsActive, screenCanvas);
+
+  // Switch to HLS only after the bounded first-frame timeout; the hard relay
+  // failure is handled by the derived hlsActive value above. Short stalls stay on
+  // MoQ, and once active the viewer must explicitly retry MoQ: no fallback loop.
+  useEffect(() => {
+    if (!hlsAvailable || fallbackTimedOut) return;
+    if (connection !== "") return;
+    if (!cameraEnabled && !screenEnabled) return;
+    if (cameraPlaying || screenPlaying) return;
+    const timer = window.setTimeout(() => setFallbackTimedOut(true), HLS_FIRST_FRAME_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [cameraEnabled, cameraPlaying, connection, fallbackTimedOut, hlsAvailable, screenEnabled, screenPlaying]);
 
   useEffect(() => {
     let active = true;
@@ -143,7 +161,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   }, [session, muted, volume]);
 
   useEffect(() => {
-    if (!session || !soundEnabled || !audioRunning) return;
+    if (!session || !soundEnabled || !audioRunning || hlsActive) return;
     const abort = new AbortController();
     void watchTrack(session.relay, FullTrackName.tryNew(namespace, "audio"), abort.signal, async (stream) => {
       const playback = createAudioPlayback(session.audio, session.timeline, (error) => {
@@ -160,7 +178,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
       }
     });
     return () => { abort.abort(); session.timeline.clearAudio(); };
-  }, [audioRunning, namespace, session, soundEnabled]);
+  }, [audioRunning, hlsActive, namespace, session, soundEnabled]);
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === player.current);
@@ -226,8 +244,16 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   );
 
   return (
-    <div className={publicMode ? "stream-player public-player" : "stream-player"} ref={player}
-      onKeyDown={(event) => { if (event.key === "Escape") setSourcesOpen(false); }}>
+    hlsActive && hlsUrl
+      ? <div className="stream-player public-player">
+        <HlsFallback src={hlsUrl} onRetryMoq={() => {
+          setFallbackTimedOut(false);
+          setConnection("Connecting to video");
+          setConnectionAttempt((attempt) => attempt + 1);
+        }} />
+      </div>
+      : <div className={publicMode ? "stream-player public-player" : "stream-player"} ref={player}
+        onKeyDown={(event) => { if (event.key === "Escape") setSourcesOpen(false); }}>
       <div className={split ? "video-stage split" : "video-stage"}>
         <canvas ref={screenCanvas} aria-label="Remote shared screen" hidden={!screenPlaying}
           className={screenClass} />
