@@ -8,6 +8,9 @@ import type { StudioDeviceStatus } from "./RelayConnection";
 import StudioLiveStatus from "./StudioLiveStatus";
 import StudioMenu from "./StudioMenu";
 import CameraPreview from "./CameraPreview";
+import CopyLink from "./CopyLink";
+import { participantWatchURL } from "./lib/share";
+import { useViewer } from "./lib/viewer";
 
 type Stream = { id: string; creatorId: string; publisherId: string; title: string; state: "ready" | "live" | "ended"; startedAt?: string; endReason?: string };
 
@@ -34,6 +37,7 @@ function useMobileStudio(invitationsPage: boolean) {
 }
 
 export default function StreamManager({ invitationsPage, invitee }: { invitationsPage: boolean; invitee?: string }) {
+  const viewer = useViewer();
   const mobileStudio = useMobileStudio(invitationsPage);
   const [sourcesTarget, setSourcesTarget] = useState<HTMLDivElement | null>(null);
   const [access, setAccess] = useState<{ status: string; reason?: string | null }>();
@@ -143,6 +147,8 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
           {current && !isCreator && <p>Joined as a participant</p>}
           {current?.endReason && <p role="status">Stream ended by staff: {current.endReason}</p>}
           {current && <div className="stream-overview-actions">
+            {live && viewer.accountId && <CopyLink url={participantWatchURL(window.location.origin, viewer.accountId)}
+              note="Permanent participant page — may be offline later." />}
             {!mobileStudio && live && canPublish && <a className="studio-source-jump" href="#studio-device"
               aria-label="Device & sources">Sources</a>}
             {!suspended && canPublish && isCreator && current.state === "ready" &&

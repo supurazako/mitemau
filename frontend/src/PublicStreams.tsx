@@ -4,7 +4,9 @@ import { PanelRightOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import CameraViewer from "./CameraViewer";
 import { AppLink } from "./AppLink";
+import CopyLink from "./CopyLink";
 import IconButton from "./IconButton";
+import { publicWatchURL } from "./lib/share";
 import { useViewer } from "./lib/viewer";
 
 type PublicStream = { id: string; creatorId: string; title: string };
@@ -132,6 +134,7 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
             <h1 className="stream-title">{title}</h1>
           </div>
           <p className="streamer"><AppLink href={`/${accountID}`}>{profileName}</AppLink></p>
+          <CopyLink url={publicWatchURL(window.location)} note="This link is a permanent participant page. It can be offline later." />
           <details className="stream-details">
             <summary>Details</summary>
             <ul>
