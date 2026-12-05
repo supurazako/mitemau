@@ -174,8 +174,9 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
   }, [signedIn, accountIdentifier]);
 
   const next = new URLSearchParams(window.location.search).get("next") ?? "";
+  const watchRoute = /^\/(?:[a-f0-9]{64}|users\/[a-z0-9][a-z0-9_-]{2,23})$/i;
   const returnPath = /^\/broadcasting(?:\/invitations(?:\/(?:[a-f0-9]{64}|@[a-z0-9][a-z0-9_-]{2,23}))?)?$/i.test(next)
-    ? next : next === "broadcasting" ? "/broadcasting" : "/account";
+    ? next : next === "broadcasting" ? "/broadcasting" : watchRoute.test(next) ? next : "/account";
   const protectedPath = invitee ? `/broadcasting/invitations/${invitee}` : page;
   const redirectTo = sessionKnown && signedIn !== accountPage
     ? signedIn ? returnPath : broadcastingPage ? `/sign-in?next=${encodeURIComponent(protectedPath)}` : "/sign-in"

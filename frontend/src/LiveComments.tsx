@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { FullTrackName } from "moqtail";
 import { AppLink } from "./AppLink";
 import IconButton from "./IconButton";
+import { commentDrafts } from "./lib/commentDraft";
 import { useViewer } from "./lib/viewer";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 import { newerComments, parseCommentSnapshot, untilAborted } from "./lib/comments";
@@ -21,7 +22,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const [snapshot, setSnapshot] = useState<CommentSnapshot>();
   const [status, setStatus] = useState("Connecting comments");
   const [ended, setEnded] = useState(false);
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(() => commentDrafts.read(streamID));
   const [permission, setPermission] = useState<"loading" | "signed-out" | { suspension: string | null }>("loading");
   const [posting, setPosting] = useState(false);
   const [postStatus, setPostStatus] = useState("");
@@ -206,7 +207,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   useEffect(() => { if (pinned.current && view.current) view.current.scrollTop = view.current.scrollHeight; }, [snapshot]);
 
   async function post() {
-    if (running.current || ended || suspension !== null || characters === 0 || characters > 500) return;
+    if (running.current || ended || suspension !== null || typeof permission !== "object" || characters === 0 || characters > 500) return;
     running.current = true; setPosting(true); setPostStatus("");
     const request = new AbortController(); postRequest.current = request;
     const text = body.trim();
@@ -214,7 +215,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     try {
       const response = await fetch(`/api/streams/${streamID}/comments`, { method: "POST", signal: request.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(pending.current) });
       if (!response.ok) throw new Error((await response.json()).error || "Could not post comment");
-      if (!request.signal.aborted) { setBody(""); pending.current = null; pinned.current = true; setPostStatus("Comment sent"); }
+      if (!request.signal.aborted) { setBody(""); commentDrafts.clear(streamID); pending.current = null; pinned.current = true; setPostStatus("Comment sent"); }
     } catch (cause) {
       if (!request.signal.aborted) setPostStatus(cause instanceof Error ? cause.message : String(cause));
     } finally { running.current = false; if (!request.signal.aborted) setPosting(false); }
@@ -245,17 +246,27 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
       </li>)}</ol>
     </div>
     {suspension !== null && <p role="status">Posting suspended: {suspension}</p>}
-    {!ended && permission === "signed-out" && <p><AppLink href="/sign-in">Sign in to post</AppLink></p>}
-    {!ended && typeof permission === "object" && suspension === null && <form onSubmit={(event) => { event.preventDefault(); void post(); }}>
+    {!ended && suspension === null && <form onSubmit={(event) => { event.preventDefault(); void post(); }}>
       <label><span className="comment-input-label">Comment</span> <textarea aria-label={variant === "studio" ? "Comment" : undefined}
-        placeholder={variant === "studio" ? "Write a comment" : undefined}
-        value={body} disabled={posting || suspension !== null} onChange={(event) => { setBody(event.target.value); pending.current = null; }} required /></label>
+        placeholder={variant === "studio" && permission !== "signed-out" ? "Write a comment" : undefined}
+        value={body} disabled={posting} onChange={(event) => {
+          setBody(event.target.value);
+          pending.current = null;
+          commentDrafts.write(streamID, event.target.value);
+        }} required /></label>
       <p>{characters} / 500{variant === "public" && " · Latest 50 comments · One post per two seconds across all streams"}</p>
-      {variant === "public"
-        ? <IconButton submit label="Post comment" text="Send" className="primary-action"
-          disabled={posting || suspension !== null || characters === 0 || characters > 500}
-          icon={<Send aria-hidden="true" />} />
-        : <button className="primary-action" disabled={posting || suspension !== null || characters === 0 || characters > 500}>Post comment</button>}
+      {permission === "signed-out"
+        ? <div className="comment-sign-in">
+          <p>Sign in to post. Your draft stays in this tab and is not sent yet.</p>
+          <AppLink href={`/sign-in?next=${encodeURIComponent(window.location.pathname)}`}>Sign in to post</AppLink>
+        </div>
+        : permission === "loading"
+          ? <p role="status">Checking whether you can post…</p>
+          : variant === "public"
+            ? <IconButton submit label="Post comment" text="Send" className="primary-action"
+              disabled={posting || characters === 0 || characters > 500}
+              icon={<Send aria-hidden="true" />} />
+            : <button className="primary-action" disabled={posting || characters === 0 || characters > 500}>Post comment</button>}
     </form>}
     {deleteStatus && <p role="status">{deleteStatus}</p>}
     {postStatus && <p role="status">{postStatus}</p>}

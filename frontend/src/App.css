@@ -641,6 +641,8 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 .live-comments form, .report-dialog form { display: grid; gap: .5rem; justify-items: start; }
 .report-dialog form { margin-top: .75rem; }
 .live-comments label, .report-dialog label { width: 100%; }
+.comment-sign-in { display: grid; justify-items: start; gap: .25rem; }
+.comment-sign-in p { margin: 0; font-size: .875rem; }
 .live-comments textarea, .report-dialog :is(textarea, input) {
   display: block;
   width: 100%;
