@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -16,7 +17,19 @@ type liveStream struct {
 	Title       string  `json:"title"`
 	State       string  `json:"state"`
 	PublisherID string  `json:"publisherId"`
+	StartedAt   *string `json:"startedAt,omitempty"`
 	EndReason   *string `json:"endReason,omitempty"`
+}
+
+// formatStartedAt returns the persisted live transition time as RFC 3339 with a
+// timezone. The server stores UTC instants, so the value survives refreshes and
+// retries unchanged.
+func formatStartedAt(value sql.NullTime) *string {
+	if !value.Valid {
+		return nil
+	}
+	formatted := value.Time.UTC().Format(time.RFC3339)
+	return &formatted
 }
 
 func (s *broadcasterServer) streamRoutes(mux *http.ServeMux) {
@@ -33,7 +46,7 @@ func (s *broadcasterServer) ownedStreams(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	rows, err := s.p.verification.db.QueryContext(r.Context(), `SELECT s.id,s.creator_id,s.title,s.state,n.reason FROM live_streams s
+	rows, err := s.p.verification.db.QueryContext(r.Context(), `SELECT s.id,s.creator_id,s.title,s.state,s.started_at,n.reason FROM live_streams s
  LEFT JOIN stream_termination_notices n ON n.stream_id=s.id AND n.expires_at>?
  LEFT JOIN stream_participants p ON p.stream_id=s.id AND p.account_id=?
  WHERE s.creator_id=? OR (p.account_id IS NOT NULL AND (p.left_at IS NULL OR n.stream_id IS NOT NULL))
@@ -47,11 +60,13 @@ func (s *broadcasterServer) ownedStreams(w http.ResponseWriter, r *http.Request)
 	for rows.Next() {
 		var raw, creator []byte
 		var item liveStream
+		var startedAt sql.NullTime
 		var reason sql.NullString
-		if err = rows.Scan(&raw, &creator, &item.Title, &item.State, &reason); err != nil {
+		if err = rows.Scan(&raw, &creator, &item.Title, &item.State, &startedAt, &reason); err != nil {
 			problem(w, 503, "Could not load streams")
 			return
 		}
+		item.StartedAt = formatStartedAt(startedAt)
 		if reason.Valid {
 			item.EndReason = &reason.String
 		}
@@ -186,7 +201,8 @@ func (s *broadcasterServer) transitionStream(w http.ResponseWriter, r *http.Requ
 	}
 	var creator []byte
 	var item liveStream
-	err = tx.QueryRowContext(r.Context(), "SELECT creator_id,title,state FROM live_streams WHERE id=? FOR UPDATE", id).Scan(&creator, &item.Title, &item.State)
+	var startedAt sql.NullTime
+	err = tx.QueryRowContext(r.Context(), "SELECT creator_id,title,state,started_at FROM live_streams WHERE id=? FOR UPDATE", id).Scan(&creator, &item.Title, &item.State, &startedAt)
 	if err == sql.ErrNoRows {
 		problem(w, 404, "Stream not found")
 		return
@@ -195,6 +211,7 @@ func (s *broadcasterServer) transitionStream(w http.ResponseWriter, r *http.Requ
 		problem(w, 503, "Could not update stream")
 		return
 	}
+	item.StartedAt = formatStartedAt(startedAt)
 	if !bytes.Equal(creator, actor) {
 		problem(w, 403, "Only the creator can start or end this stream")
 		return
@@ -218,6 +235,7 @@ func (s *broadcasterServer) transitionStream(w http.ResponseWriter, r *http.Requ
 		now := s.p.verification.now()
 		if target == "live" {
 			_, err = tx.ExecContext(r.Context(), "UPDATE live_streams SET state='live',started_at=? WHERE id=?", now, id)
+			item.StartedAt = formatStartedAt(sql.NullTime{Time: now, Valid: true})
 		} else {
 			_, err = finishStream(r.Context(), tx, id, actor, creator, nil, "stream_ended", now)
 		}
