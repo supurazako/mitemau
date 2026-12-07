@@ -1,0 +1,37 @@
+patched
+34:    restart: unless-stopped
+name: mitemau-prod-relay
+
+services:
+  relay:
+    image: mitemau-relay:bafde0a-comments-v1
+    pull_policy: never
+    container_name: mitemau-prod-relay
+    environment:
+      RELAY_AUTH_URL: ${RELAY_AUTH_URL:?Set RELAY_AUTH_URL}
+      RELAY_AUTH_KEY: ${RELAY_AUTH_KEY:?Set RELAY_AUTH_KEY}
+    user: "65532:65532"
+    userns_mode: host
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    network_mode: host
+    volumes:
+      - /var/lib/moqtail-relay/prod-certs:/certs:ro
+      - /var/lib/moqtail-relay/prod-logs:/logs:rw
+      - /var/lib/moqtail-relay/tmp:/tmp:rw
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "4434"
+      - --cert-file
+      - /certs/tls.crt
+      - --key-file
+      - /certs/tls.key
+      - --log-folder
+      - /logs
+    restart: unless-stopped
+    stop_grace_period: 15s

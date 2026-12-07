@@ -80,3 +80,43 @@ Migration `000013` clears previously advertised namespaces and revokes pre-migra
 The `comment-publisher` compose service sends Go-accepted comment snapshots through the same pinned draft-22 Relay. It is separate from browser media publishers and uses a server-owned namespace and service-authenticated API endpoints. See [live comment architecture and validation](../../docs/comments.md) for the latest-50 bootstrap, reconnect, per-account posting limits and end-of-stream authorization behavior. Build the updated image and apply migration `000015` before starting these services.
 
 When using a host-loopback API tunnel, configure both services with `network_mode: host` and remove the relay's `ports` mapping. On the same machine as the Relay, `COMMENT_RELAY_ADDRESS=127.0.0.1:4433` keeps native QUIC local while the URI hostname is still used for TLS verification. The experimental akamai instance uses this arrangement.
+
+## Production relay on the gateway (current topology)
+
+The production relay runs on the Linode gateway, not on the home API host. The
+gateway also keeps the test relay on UDP 4433; production uses UDP 4434.
+
+- `mitemau-prod-relay` (this compose file) listens on `0.0.0.0:4434/udp` with the
+  `relay-mitemau.supurazako.com` certificate. The former `tunnelctl` route
+  `udp/4434 -> mitemau-home:4434` is removed, so public 4434 terminates locally.
+- The home relay container is stopped and kept only for rollback. Its compose
+  service is under the `legacy` profile and is no longer started by a normal
+  `docker compose up`.
+- `/etc/hosts` on the gateway maps `mitemau.supurazako.com` to `10.77.0.4` (the
+  home Caddy over WireGuard), so
+  `RELAY_AUTH_URL=https://mitemau.supurazako.com/api/relay/authorize` reaches
+  the production API with a valid certificate. Do not remove that mapping
+  without an equivalent auth path.
+- Create `/opt/mitemau/deploy/relay/.env.prod` (mode 600) with
+  `RELAY_AUTH_URL` and the production `RELAY_AUTH_KEY`, then:
+  `docker compose --env-file .env.prod -f compose.prod.yaml up -d`.
+- The production certificate/key are copied from the home Caddy volume to
+  `/var/lib/moqtail-relay/prod-certs/tls.{crt,key}` (owner 65532, mode 0400).
+  The home `sync-relay-cert` script pushes them to the gateway and restarts the
+  relay; `mitemau-host-relay-cert.timer` runs that check daily.
+- The home comment publisher uses
+  `COMMENT_RELAY_ADDRESS=10.77.0.1:4434` (gateway WireGuard) and
+  `COMMENT_RELAY_URL=moqt://relay-mitemau.supurazako.com:4434`.
+
+### Rollback to the home relay
+
+1. `docker compose -f compose.prod.yaml down` on the gateway.
+2. `tunnelctl expose udp 4434 mitemau-home 4434` on the gateway.
+3. On the home host, start the legacy relay:
+   `docker compose -f relay.compose.yaml --profile legacy up -d relay`.
+4. Restore `COMMENT_RELAY_ADDRESS=10.77.0.4:4434` in `relay.env` and recreate
+   the comment publisher with `docker compose up -d --no-deps --force-recreate comment-publisher`.
+
+Measured after the move: external Linode (Chrome 158) WebTransport ready in
+7-24ms; the home public page reached the gateway relay in 63-130ms; the gateway
+relay log selected `moqt-22`.
