@@ -1009,6 +1009,7 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
   cursor: pointer;
 }
 .studio-voice-processing input { margin: 0; }
+.studio-voice-processing select { font: inherit; margin-inline-start: auto; }
 
 @media (max-width: 54rem) {
   .studio-live-layout {

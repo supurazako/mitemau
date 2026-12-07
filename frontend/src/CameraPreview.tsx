@@ -3,8 +3,10 @@ import { Info, Video } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { startCamera, stopCamera } from "./lib/camera";
-import { startVideoEncoding } from "./lib/videoEncoding";
+import { createRnnoiseTrack } from "./lib/rnnoise";
+import type { RnnoiseTrack } from "./lib/rnnoise";
+import { microphoneConstraints, startCamera, stopCamera } from "./lib/camera";
+import type { NoiseSuppressionMode } from "./lib/camera";import { startVideoEncoding } from "./lib/videoEncoding";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { startAudioEncoding } from "./lib/audioEncoding";
 import { createAudioObjectBuilder } from "./lib/audioObjects";
@@ -22,6 +24,20 @@ function createCameraObjectBuilders(namespace: string) {
   };
 }
 
+const NOISE_MODE_KEY = "mitemau.noiseSuppressionMode";
+
+function readNoiseMode(): NoiseSuppressionMode {
+  try {
+    const stored = localStorage.getItem(NOISE_MODE_KEY);
+    if (stored === "off" || stored === "browser" || stored === "rnnoise") return stored;
+    // Migrate the earlier on/off checkbox.
+    if (localStorage.getItem("mitemau.noiseSuppression") === "off") return "off";
+  } catch {
+    // Private browsing may reject storage; use the RNNoise default for this session.
+  }
+  return "rnnoise";
+}
+
 export default function CameraPreview({ publishing, liveStudio = false, onSendingChange, previewBadge, controlsTarget }: {
   publishing: BroadcastPublication | null;
   liveStudio?: boolean;
@@ -34,14 +50,8 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
   const builders = useRef<ReturnType<typeof createCameraObjectBuilders> | null>(null);
   const [status, setStatus] = useState("Stopped");
   const [error, setError] = useState("");
-  const [appliedNoiseSuppression, setAppliedNoiseSuppression] = useState<boolean | null>(null);
-  const [noiseSuppression, setNoiseSuppression] = useState(() => {
-    try {
-      return localStorage.getItem("mitemau.noiseSuppression") !== "off";
-    } catch {
-      return true;
-    }
-  });
+  const [appliedNoiseMode, setAppliedNoiseMode] = useState<NoiseSuppressionMode | null>(null);
+  const [noiseMode, setNoiseMode] = useState<NoiseSuppressionMode>(readNoiseMode);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
 
@@ -59,7 +69,7 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
   function stop() {
     const capture = current.current;
     current.current = null;
-    setAppliedNoiseSuppression(null);
+    setAppliedNoiseMode(null);
     capture?.close();
     if (videoRef.current) videoRef.current.srcObject = null;
     setStatus("Stopped");
@@ -71,8 +81,11 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     let video: ReturnType<typeof startVideoEncoding> | undefined;
     let audio: ReturnType<typeof startAudioEncoding> | undefined;
     let source: ReturnType<BroadcastPublication["acquire"]> | undefined;
+    let rnnoise: RnnoiseTrack | undefined;
+    let appliedMode: NoiseSuppressionMode = noiseMode;
     const capture = {
       close() {
+        rnnoise?.stop();
         if (stream) stopCamera(stream);
         void video?.stop().catch(console.error);
         void audio?.stop().catch(console.error);
@@ -84,12 +97,11 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     setError("");
 
     try {
-      stream = await startCamera(publishing !== null, noiseSuppression);
+      stream = await startCamera(publishing !== null, noiseMode);
       if (current.current !== capture) {
         stopCamera(stream);
         return;
       }
-      setAppliedNoiseSuppression(noiseSuppression);
       if (videoRef.current) videoRef.current.srcObject = stream;
       for (const track of stream.getTracks()) {
         track.addEventListener("ended", () => {
@@ -99,6 +111,35 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
       if (publishing) {
         const microphone = stream.getAudioTracks()[0];
         if (!microphone) throw new Error("Microphone track missing");
+        let audioTrack = microphone;
+        let audioLatencyUs = 0;
+        if (noiseMode === "rnnoise") {
+          try {
+            rnnoise = await createRnnoiseTrack(microphone);
+            audioTrack = rnnoise.track;
+            audioLatencyUs = rnnoise.latencyUs;
+          } catch (cause) {
+            console.error("Could not start RNNoise", cause);
+            if (current.current !== capture) return;
+            const fallback = await navigator.mediaDevices.getUserMedia({
+              audio: microphoneConstraints("browser"),
+            });
+            const fallbackTrack = fallback.getAudioTracks()[0];
+            if (!fallbackTrack) throw new Error("Fallback microphone track missing");
+            stream.removeTrack(microphone);
+            microphone.stop();
+            stream.addTrack(fallbackTrack);
+            audioTrack = fallbackTrack;
+            appliedMode = "browser";
+            setNoiseMode("browser");
+            try {
+              localStorage.setItem(NOISE_MODE_KEY, "browser");
+            } catch {
+              // The fallback still applies to this session.
+            }
+            setError("RNNoise could not start. Using browser noise suppression.");
+          }
+        }
         const tracks = builders.current ??= createCameraObjectBuilders(publishing.namespace);
         source = publishing.acquire([tracks.camera, tracks.audio]);
         await source.ready;
@@ -112,9 +153,9 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
         }, videoTime.observe);
 
         const audioTime = createCaptureTimeline();
-        audio = startAudioEncoding(microphone, (chunk) => {
+        audio = startAudioEncoding(audioTrack, (chunk) => {
           if (current.current === capture) {
-            publishing.write(tracks.audioObject(chunk, audioTime.translate(chunk.timestamp)));
+            publishing.write(tracks.audioObject(chunk, audioTime.translate(chunk.timestamp) - audioLatencyUs));
           }
         }, audioTime.observe);
         void Promise.race([video.done, audio.done]).then(() => {
@@ -126,6 +167,7 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
           stop();
         });
       }
+      setAppliedNoiseMode(appliedMode);
       setStatus("Running");
     } catch (cause) {
       if (current.current !== capture) return;
@@ -137,10 +179,10 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     }
   }
 
-  function changeNoiseSuppression(enabled: boolean) {
-    setNoiseSuppression(enabled);
+  function changeNoiseMode(mode: NoiseSuppressionMode) {
+    setNoiseMode(mode);
     try {
-      localStorage.setItem("mitemau.noiseSuppression", enabled ? "on" : "off");
+      localStorage.setItem(NOISE_MODE_KEY, mode);
     } catch {
       // Private browsing may reject storage; the choice still applies to this session.
     }
@@ -156,12 +198,16 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
       {status === "Running" && !publishing && <p className="preview-only" role="status">Local preview only — not sent to the stream</p>}
       {!publishing && status !== "Running" && <p className="preview-only">Camera check only. Nothing is sent to viewers.</p>}
       {publishing && <label className="studio-voice-processing"
-        title="Browser noise suppression for speech. Echo cancellation and automatic gain remain on. Turn off if it removes wanted sound.">
-        <input type="checkbox" checked={noiseSuppression}
-          onChange={(event) => changeNoiseSuppression(event.target.checked)} />
-        Noise suppression
+        title="Noise suppression for speech. Browser uses the WebRTC processor; RNNoise is stronger and runs a local WebAssembly model. Echo cancellation and automatic gain stay on.">
+        <span>Noise suppression</span>
+        <select value={noiseMode}
+          onChange={(event) => changeNoiseMode(event.target.value as NoiseSuppressionMode)}>
+          <option value="off">Off</option>
+          <option value="browser">Browser</option>
+          <option value="rnnoise">RNNoise (strong)</option>
+        </select>
       </label>}
-      {status === "Running" && publishing && appliedNoiseSuppression !== noiseSuppression
+      {status === "Running" && publishing && appliedNoiseMode !== noiseMode
         && <p className="preview-only" role="status">Restart the microphone to apply this change.</p>}
       <div className="studio-actions">
         {status === "Stopped" && <button className={publishing ? "primary-action" : undefined} type="button" onClick={() => void start()}>
