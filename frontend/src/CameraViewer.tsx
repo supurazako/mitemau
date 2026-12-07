@@ -22,6 +22,12 @@ type ParticipantAudio = {
   setVolume: (value: number) => void;
 };
 
+function screenAutoKey(namespace: string): string {
+  const fields = namespace.split("/");
+  const stream = fields[0] === "mitemau" && fields[1] === "streams" ? fields[2] : namespace;
+  return `mitemau.screenAuto.${stream}`;
+}
+
 function useVideoSource(
   relay: Pick<RelaySession, "subscribeMedia">,
   namespace: string,
@@ -80,10 +86,18 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const { audio: viewerAudio, context: audioContext, state: audioState } = useViewerAudio();
   const [audio, setAudio] = useState<ParticipantAudio | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(true);
-  // Screen share is optional. Subscribing to a track that does not exist makes
-  // the relay reject the request and can tear down the whole viewer session, so
-  // start without it and let the viewer opt in from the source panel.
-  const [screenEnabled, setScreenEnabled] = useState(false);
+  // Auto-show is the default. Watch for a screen track in the background so a
+  // share that starts mid-stream appears automatically; watchTrack retries while
+  // the track is absent. "Don't auto-show" is stored per stream in sessionStorage
+  // so a deliberate choice survives reloads and broadcaster reconnects in this tab.
+  const screenPreference = screenAutoKey(namespace);
+  const [screenEnabled, setScreenEnabled] = useState(() => {
+    try {
+      return sessionStorage.getItem(screenPreference) !== "off";
+    } catch {
+      return true;
+    }
+  });
   const [preferredMain, setPreferredMain] = useState<VideoSource>("screen");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [muted, setMuted] = useState(false);
@@ -196,6 +210,19 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
     }
   }
 
+  function toggleScreen() {
+    setScreenEnabled((enabled) => {
+      const next = !enabled;
+      try {
+        if (next) sessionStorage.removeItem(screenPreference);
+        else sessionStorage.setItem(screenPreference, "off");
+      } catch {
+        // Private browsing may reject storage; the choice still applies to this page.
+      }
+      return next;
+    });
+  }
+
   const bothPlaying = cameraPlaying && screenPlaying;
   const videoPlaying = cameraPlaying || screenPlaying;
   const split = bothPlaying && layout === "split";
@@ -205,11 +232,12 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const soundOn = soundEnabled && audioRunning;
   const videoStatus = videoPlaying ? "Playing"
     : connection ? connection === "Video disconnected" && reconnecting ? "Video disconnected · Reconnecting…" : connection
-      : cameraEnabled || screenEnabled ? "Waiting for video" : "Video stopped";
+      : cameraEnabled ? "Waiting for video"
+        : screenEnabled ? "Waiting for screen share" : "Video stopped";
 
   const sources: Array<{ source: VideoSource; label: string; playing: boolean; enabled: boolean; onToggle: () => void }> = [
     { source: "camera", label: "Camera", playing: cameraPlaying, enabled: cameraEnabled, onToggle: () => setCameraEnabled(!cameraEnabled) },
-    { source: "screen", label: "Screen share", playing: screenPlaying, enabled: screenEnabled, onToggle: () => setScreenEnabled(!screenEnabled) },
+    { source: "screen", label: "Screen share", playing: screenPlaying, enabled: screenEnabled, onToggle: toggleScreen },
   ];
 
   const sourcePanel = sourcesOpen && (
@@ -219,10 +247,15 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
           <span className="source-name">{label}</span>
           <span className="source-state" data-state={playing ? "playing" : !connected ? "disconnected" : enabled ? "waiting" : "stopped"}>
             {bothPlaying && (main === source ? "Main video · " : "Small window · ")}
-            {playing ? "Playing" : !connected ? "Not connected" : enabled ? "Waiting for video" : "Stopped"}
+            {playing ? "Playing"
+              : !connected ? "Not connected"
+                : source === "screen" ? (enabled ? "Not sharing" : "Auto-show off")
+                  : enabled ? "Waiting for video" : "Stopped"}
           </span>
           <button type="button" disabled={!connected} onClick={onToggle}>
-            {enabled ? `Stop ${label.toLowerCase()}` : `Resume ${label.toLowerCase()}`}
+            {source === "screen"
+              ? (enabled ? (playing ? "Hide screen share" : "Don't auto-show") : "Auto-show screen share")
+              : (enabled ? `Stop ${label.toLowerCase()}` : `Resume ${label.toLowerCase()}`)}
           </button>
         </div>
       ))}
