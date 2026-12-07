@@ -107,6 +107,12 @@ gateway also keeps the test relay on UDP 4433; production uses UDP 4434.
 - The home comment publisher uses
   `COMMENT_RELAY_ADDRESS=10.77.0.1:4434` (gateway WireGuard) and
   `COMMENT_RELAY_URL=moqt://relay-mitemau.supurazako.com:4434`.
+- Comment read authorization derives `/relay/comments/read` from the configured
+  `RELAY_AUTH_URL` and preserves its path prefix. With the API published under
+  `/api`, the Relay calls `https://mitemau.supurazako.com/api/relay/comments/read`.
+  Image `bafde0a-comments-v1` used an absolute path and dropped `/api`; every
+  comment SUBSCRIBE was rejected and the Relay closed that viewer session. Use
+  image `bafde0a-comments-v2` or later.
 
 ### Rollback to the home relay
 

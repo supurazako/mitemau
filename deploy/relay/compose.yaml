@@ -2,7 +2,7 @@ name: moqtail-relay
 
 services:
   relay:
-    image: mitemau-relay:bafde0a-comments-v1
+    image: mitemau-relay:bafde0a-comments-v2
     build: .
     container_name: moqtail-relay
     pull_policy: never
@@ -34,7 +34,7 @@ services:
     stop_grace_period: 15s
 
   comment-publisher:
-    image: mitemau-relay:bafde0a-comments-v1
+    image: mitemau-relay:bafde0a-comments-v2
     pull_policy: never
     entrypoint: ["/usr/local/bin/comment-publisher"]
     environment:

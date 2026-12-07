@@ -226,6 +226,19 @@ pub(super) fn is_comment_namespace(namespace: &Tuple) -> bool {
     && fields[3].as_bytes() == b"comments"
 }
 
+/// Derive the comment-read endpoint from the authorize endpoint, keeping any
+/// deployment prefix such as `/api` in front of `/relay`.
+fn comment_read_url(base: &reqwest::Url) -> Option<reqwest::Url> {
+  let mut url = base.clone();
+  {
+    let mut segments = url.path_segments_mut().ok()?;
+    segments.pop();
+    segments.push("comments");
+    segments.push("read");
+  }
+  Some(url)
+}
+
 pub(super) async fn permit_comment_read(
   name: &moqtail::model::data::full_track_name::FullTrackName,
 ) -> bool {
@@ -244,8 +257,9 @@ pub(super) async fn permit_comment_read(
   {
     return false;
   }
-  let mut url = AUTHORITY.url.clone();
-  url.set_path("/relay/comments/read");
+  let Some(url) = comment_read_url(&AUTHORITY.url) else {
+    return false;
+  };
   let Ok(response) = AUTHORITY
     .http
     .post(url)
@@ -271,6 +285,20 @@ pub(super) async fn permit_comment_read(
 mod comment_tests {
   use super::*;
   use moqtail::model::{common::tuple::TupleField, data::full_track_name::FullTrackName};
+
+  #[test]
+  fn comment_read_url_keeps_the_deployment_prefix() {
+    let public = reqwest::Url::parse("https://mitemau.supurazako.com/api/relay/authorize").unwrap();
+    assert_eq!(
+      comment_read_url(&public).unwrap().as_str(),
+      "https://mitemau.supurazako.com/api/relay/comments/read"
+    );
+    let loopback = reqwest::Url::parse("http://127.0.0.1:8084/relay/authorize").unwrap();
+    assert_eq!(
+      comment_read_url(&loopback).unwrap().as_str(),
+      "http://127.0.0.1:8084/relay/comments/read"
+    );
+  }
   #[tokio::test]
   async fn ordinary_media_and_malformed_comment_names_do_not_call_authority() {
     let media = FullTrackName::new(

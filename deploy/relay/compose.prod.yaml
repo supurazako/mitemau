@@ -1,10 +1,8 @@
-patched
-34:    restart: unless-stopped
 name: mitemau-prod-relay
 
 services:
   relay:
-    image: mitemau-relay:bafde0a-comments-v1
+    image: mitemau-relay:bafde0a-comments-v2
     pull_policy: never
     container_name: mitemau-prod-relay
     environment:

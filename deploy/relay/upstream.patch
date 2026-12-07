@@ -451,7 +451,7 @@ index 7a397a6..76bca6d 100644
 -    .and_then(|output| String::from_utf8(output.stdout).ok())
 -    .map(|s| s.trim().to_string())
 -    .unwrap_or_else(|| "unknown".to_string());
-+  let commit = "bafde0a-mitemau-comments-v1";
++  let commit = "bafde0a-mitemau-comments-v2";
  
    let version = env!("CARGO_PKG_VERSION");
    let moqtail_version = format!("moqtail/{version}+{commit}");
