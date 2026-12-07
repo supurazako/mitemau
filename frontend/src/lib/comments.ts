@@ -1,4 +1,12 @@
-export type LiveComment = { id: string; sequence: string; accountId: string; body: string; postedAt: string };
+export type LiveComment = {
+  id: string;
+  sequence: string;
+  accountId: string;
+  body: string;
+  postedAt: string;
+  displayId?: string;
+  displayName?: string;
+};
 export type CommentSnapshot = { streamId: string; version: string; namespace: string | null; comments: LiveComment[] };
 const integer = /^(0|[1-9][0-9]*)$/;
 export function parseCommentSnapshot(value: unknown, streamID: string): CommentSnapshot {
@@ -13,13 +21,15 @@ export function parseCommentSnapshot(value: unknown, streamID: string): CommentS
       || typeof item.accountId !== "string" || !/^[a-f0-9]{64}$/.test(item.accountId)
       || typeof item.sequence !== "string" || !integer.test(item.sequence) || BigInt(item.sequence) <= previous
       || typeof item.body !== "string" || Array.from(item.body).length > 500 || !item.body.trim()
+      || (item.displayId !== undefined && typeof item.displayId !== "string")
+      || (item.displayName !== undefined && typeof item.displayName !== "string")
       || typeof item.postedAt !== "string" || !Number.isFinite(Date.parse(item.postedAt))) throw new Error("Invalid comment snapshot");
     seen.add(item.id); previous = BigInt(item.sequence);
   }
   return data;
 }
 export function newerComments(current: CommentSnapshot | undefined, next: CommentSnapshot): CommentSnapshot {
-  if (current && current.streamId === next.streamId && BigInt(current.version) > BigInt(next.version)) return current;
+  if (current && current.streamId === next.streamId && BigInt(current.version) >= BigInt(next.version)) return current;
   return next;
 }
 

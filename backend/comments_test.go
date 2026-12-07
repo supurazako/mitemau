@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -328,5 +329,68 @@ func TestReusedExpiredCommentRequestCannotRewriteAuditMySQL(t *testing.T) {
 	var leaked int
 	if err := f.db.QueryRow(`SELECT COUNT(*) FROM moderation_events e JOIN moderation_comment_content c ON c.comment_id=e.comment_id WHERE e.comment_id=?`, mustCommentID(original)).Scan(&leaked); err != nil || leaked != 0 {
 		t.Fatal("old audit record acquired new content", leaked, err)
+	}
+}
+
+func commentFeedRequest(f *moderationFixture, path, ifNoneMatch string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", path, nil)
+	if ifNoneMatch != "" {
+		r.Header.Set("If-None-Match", ifNoneMatch)
+	}
+	w := httptest.NewRecorder()
+	f.mux.ServeHTTP(w, r)
+	return w
+}
+
+func TestCommentChannelETagMySQL(t *testing.T) {
+	f := moderationDB(t)
+	stream := createCommentStream(t, f)
+	displayID := "guest" + hex.EncodeToString(randomModerationID(4))
+	if _, err := f.db.Exec(`INSERT INTO account_profiles(account_id,display_id,display_name) VALUES (?,?,?)
+ ON DUPLICATE KEY UPDATE display_id=VALUES(display_id),display_name=VALUES(display_name)`, f.guest, displayID, "Guest User"); err != nil {
+		t.Fatal(err)
+	}
+	body := "ETag comment"
+	if w := f.call("POST", "/streams/"+stream+"/comments", f.guestToken, postCommentBody(hex.EncodeToString(randomModerationID(16)), body)); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	full := commentFeedRequest(f, "/public/streams/"+stream+"/comments", "")
+	if full.Code != 200 || full.Header().Get("ETag") == "" {
+		t.Fatal("full feed", full.Code, full.Header().Get("ETag"))
+	}
+	var snapshot commentSnapshot
+	if err := json.Unmarshal(full.Body.Bytes(), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	var found *liveComment
+	for i := range snapshot.Comments {
+		if snapshot.Comments[i].Body == body {
+			found = &snapshot.Comments[i]
+		}
+	}
+	if found == nil || found.DisplayID != displayID || found.DisplayName != "Guest User" {
+		t.Fatalf("display fields: %+v", found)
+	}
+	// The full feed carries profile fields, so it is reloaded rather than 304'd.
+	if w := commentFeedRequest(f, "/public/streams/"+stream+"/comments", full.Header().Get("ETag")); w.Code != 200 {
+		t.Fatal("full feed answered 304", w.Code)
+	}
+	channel := commentFeedRequest(f, "/public/streams/"+stream+"/comments/channel", "")
+	if channel.Code != 200 || channel.Header().Get("ETag") == "" {
+		t.Fatal("channel", channel.Code, channel.Header().Get("ETag"))
+	}
+	channelETag := channel.Header().Get("ETag")
+	for _, value := range []string{channelETag, "W/" + channelETag, "*"} {
+		if w := commentFeedRequest(f, "/public/streams/"+stream+"/comments/channel", value); w.Code != http.StatusNotModified || w.Body.Len() != 0 {
+			t.Fatal("expected 304", value, w.Code, w.Body.String())
+		}
+	}
+	f.now = f.now.Add(commentInterval)
+	if w := f.call("POST", "/streams/"+stream+"/comments", f.guestToken, postCommentBody(hex.EncodeToString(randomModerationID(16)), "second")); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	after := commentFeedRequest(f, "/public/streams/"+stream+"/comments/channel", channelETag)
+	if after.Code != 200 || after.Header().Get("ETag") == channelETag {
+		t.Fatal("stale channel ETag", after.Code, after.Header().Get("ETag"))
 	}
 }

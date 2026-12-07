@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,11 +17,13 @@ const commentLength = 500
 const commentInterval = 2 * time.Second
 
 type liveComment struct {
-	ID        string    `json:"id"`
-	Sequence  string    `json:"sequence"`
-	AccountID string    `json:"accountId"`
-	Body      string    `json:"body"`
-	PostedAt  time.Time `json:"postedAt"`
+	ID          string    `json:"id"`
+	Sequence    string    `json:"sequence"`
+	AccountID   string    `json:"accountId"`
+	Body        string    `json:"body"`
+	PostedAt    time.Time `json:"postedAt"`
+	DisplayID   string    `json:"displayId,omitempty"`
+	DisplayName string    `json:"displayName,omitempty"`
 }
 type commentSnapshot struct {
 	StreamID  string        `json:"streamId"`
@@ -56,15 +59,15 @@ func (s *broadcasterServer) commentFeed(w http.ResponseWriter, r *http.Request, 
 		problem(w, 400, "Invalid stream ID")
 		return
 	}
-	tx, err := s.p.verification.db.BeginTx(r.Context(), &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
-	if err != nil {
-		problem(w, 503, "Could not load comments")
-		return
-	}
-	defer tx.Rollback()
+	// One statement keeps stream state, version and the live publisher in one
+	// snapshot, and avoids a read-only transaction on every two-second poll.
 	var state string
 	var version uint64
-	err = tx.QueryRowContext(r.Context(), "SELECT state,comment_version FROM live_streams WHERE id=?", id).Scan(&state, &version)
+	var session []byte
+	err = s.p.verification.db.QueryRowContext(r.Context(), `SELECT s.state,s.comment_version,p.session_id
+ FROM live_streams s LEFT JOIN stream_comment_publications p
+ ON p.stream_id=s.id AND p.ready=TRUE AND p.last_relay_seen_at>?
+ WHERE s.id=?`, s.p.verification.now().Add(-publisherLease), id).Scan(&state, &version, &session)
 	if err == sql.ErrNoRows || (err == nil && state != "live") {
 		problem(w, 404, "Stream is unavailable or has ended")
 		return
@@ -73,19 +76,28 @@ func (s *broadcasterServer) commentFeed(w http.ResponseWriter, r *http.Request, 
 		problem(w, 503, "Could not load comments")
 		return
 	}
-	snapshot := commentSnapshot{StreamID: hex.EncodeToString(id), Version: strconv.FormatUint(version, 10), Comments: []liveComment{}}
-	var session []byte
-	err = tx.QueryRowContext(r.Context(), "SELECT session_id FROM stream_comment_publications WHERE stream_id=? AND ready=TRUE AND last_relay_seen_at>?", id, s.p.verification.now().Add(-publisherLease)).Scan(&session)
-	if err != nil && err != sql.ErrNoRows {
-		problem(w, 503, "Could not load comment channel")
+	etag := fmt.Sprintf(`"%d-%x"`, version, session)
+	w.Header().Set("ETag", etag)
+	// The channel body is only version/namespace, so it is safe to answer 304.
+	// The full feed also carries author profile fields; reload it rather than
+	// risk a stale display name after a profile change.
+	if channel && etagMatches(r, etag) {
+		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	snapshot := commentSnapshot{StreamID: hex.EncodeToString(id), Version: strconv.FormatUint(version, 10), Comments: []liveComment{}}
 	if session != nil {
 		namespace := commentNamespace(id, session)
 		snapshot.Namespace = &namespace
 	}
 	if !channel {
-		rows, err := tx.QueryContext(r.Context(), `SELECT c.comment_id,c.sequence,c.account_id,b.body,c.posted_at FROM stream_comments c JOIN moderation_comment_content b ON b.comment_id=c.comment_id WHERE c.stream_id=? AND b.hidden_at IS NULL ORDER BY c.sequence DESC LIMIT ?`, id, commentLimit)
+		rows, err := s.p.verification.db.QueryContext(r.Context(), `SELECT c.comment_id,c.sequence,c.account_id,b.body,c.posted_at,
+ COALESCE(profile.display_id,''),COALESCE(profile.display_name,'')
+ FROM stream_comments c
+ JOIN moderation_comment_content b ON b.comment_id=c.comment_id
+ LEFT JOIN account_profiles profile ON profile.account_id=c.account_id
+ WHERE c.stream_id=? AND b.hidden_at IS NULL
+ ORDER BY c.sequence DESC LIMIT ?`, id, commentLimit)
 		if err != nil {
 			problem(w, 503, "Could not load comments")
 			return
@@ -94,7 +106,7 @@ func (s *broadcasterServer) commentFeed(w http.ResponseWriter, r *http.Request, 
 			var item liveComment
 			var comment, account []byte
 			var sequence uint64
-			if err = rows.Scan(&comment, &sequence, &account, &item.Body, &item.PostedAt); err != nil {
+			if err = rows.Scan(&comment, &sequence, &account, &item.Body, &item.PostedAt, &item.DisplayID, &item.DisplayName); err != nil {
 				break
 			}
 			item.ID = hex.EncodeToString(comment)
@@ -114,11 +126,19 @@ func (s *broadcasterServer) commentFeed(w http.ResponseWriter, r *http.Request, 
 			snapshot.Comments[a], snapshot.Comments[b] = snapshot.Comments[b], snapshot.Comments[a]
 		}
 	}
-	if err = tx.Commit(); err != nil {
-		problem(w, 503, "Could not load comments")
-		return
-	}
 	writeJSON(w, 200, snapshot)
+}
+
+func etagMatches(r *http.Request, etag string) bool {
+	for _, header := range r.Header.Values("If-None-Match") {
+		for _, candidate := range strings.Split(header, ",") {
+			candidate = strings.TrimSpace(candidate)
+			if candidate == "*" || strings.TrimPrefix(candidate, "W/") == etag {
+				return true
+			}
+		}
+	}
+	return false
 }
 func (s *broadcasterServer) postComment(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

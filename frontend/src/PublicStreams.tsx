@@ -1,7 +1,7 @@
 import ReportUser from "./ReportUser";
 import LiveComments from "./LiveComments";
 import { PanelRightOpen } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CameraViewer from "./CameraViewer";
 import { AppLink } from "./AppLink";
 import CopyLink from "./CopyLink";
@@ -25,6 +25,7 @@ function usePublicResource<T>(path: string) {
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const lastJSON = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -36,6 +37,7 @@ function usePublicResource<T>(path: string) {
         const response = await fetch(path, { signal: controller.signal, credentials: "omit" });
         if (response.status === 404) {
           if (!controller.signal.aborted) {
+            lastJSON.current = undefined;
             setData(undefined);
             setUnavailable(true);
             setError("");
@@ -45,7 +47,11 @@ function usePublicResource<T>(path: string) {
         if (!response.ok) throw new Error("Could not load streaming information.");
         const result: T = await response.json();
         if (!controller.signal.aborted) {
-          setData(result);
+          const serialized = JSON.stringify(result);
+          if (serialized !== lastJSON.current) {
+            lastJSON.current = serialized;
+            setData(result);
+          }
           setUnavailable(false);
           setError("");
         }

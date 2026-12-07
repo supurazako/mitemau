@@ -43,6 +43,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const view = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const latestSnapshot = useRef<CommentSnapshot | undefined>(undefined);
+  const etag = useRef<string | undefined>(undefined);
   const postRequest = useRef<AbortController | null>(null);
   const characters = Array.from(body.trim()).length;
   const permission = viewer.ready && !viewer.signedIn ? "signed-out" as const : permissionState;
@@ -53,7 +54,8 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   ];
 
   useEffect(() => {
-    for (const { accountId } of [...(snapshot?.comments ?? []), ...(optimistic ? [optimistic] : [])]) {
+    for (const { accountId, displayId, displayName } of [...(snapshot?.comments ?? []), ...(optimistic ? [optimistic] : [])]) {
+      if (displayId || displayName) continue;
       if (requestedAuthors.current.has(accountId)) continue;
       requestedAuthors.current.add(accountId);
       void fetch(`/api/public/users/${accountId}`, { credentials: "omit" })
@@ -69,6 +71,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
 
   useEffect(() => {
     latestSnapshot.current = undefined;
+    etag.current = undefined;
     const lifetime = new AbortController();
     let finished = false;
     let acceptedVersion = -1n;
@@ -103,10 +106,14 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
       finished = true;
       if (!lifetime.signal.aborted) { setEnded(true); setSnapshot(undefined); setStatus("Comments ended"); }
     }
-    async function load(signal: AbortSignal, channel = false) {
-      const response = await fetch(`/api/public/streams/${streamID}/comments${channel ? "/channel" : ""}`, { signal, credentials: "omit" });
+    async function load(signal: AbortSignal, channel = false, conditional = false): Promise<CommentSnapshot | "not-modified" | null> {
+      const headers = conditional && etag.current ? { "If-None-Match": etag.current } : undefined;
+      const response = await fetch(`/api/public/streams/${streamID}/comments${channel ? "/channel" : ""}`, { signal, credentials: "omit", headers });
+      if (response.status === 304) return "not-modified";
       if (response.status === 404) { finish(); return null; }
       if (!response.ok) throw new Error("Comment information unavailable");
+      const tag = response.headers.get("ETag");
+      if (tag) etag.current = tag;
       return response.json() as Promise<CommentSnapshot>;
     }
     async function run() {
@@ -117,7 +124,8 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
         let close: (() => void) | undefined;
         let timer: number | undefined;
         try {
-          const initial = await load(connection.signal, bootstrapped);
+          const initial = await load(connection.signal, bootstrapped, bootstrapped);
+          if (initial === "not-modified") continue;
           if (!initial || lifetime.signal.aborted) break;
           if (!bootstrapped) { accept(initial); bootstrapped = true; }
           if (!initial.namespace) { setStatus("Waiting for comment publisher"); continue; }
@@ -133,6 +141,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           subscription = await untilAborted(viewerRelay.subscribeMedia(FullTrackName.tryNew(namespace, "comments"), connection.signal), connection.signal);
           window.clearTimeout(timer);
           const latest = await load(connection.signal);
+          if (latest === "not-modified") break;
           if (!latest) break;
           if (latest.namespace !== namespace) throw new Error("Comment publisher changed");
           accept(latest);
@@ -144,7 +153,8 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           timer = window.setInterval(() => {
             if (polling || connection.signal.aborted || document.visibilityState !== "visible") return;
             polling = true;
-            void load(connection.signal, true).then((channel) => {
+            void load(connection.signal, true, true).then((channel) => {
+              if (channel === "not-modified") { missingUpdates = 0; return; }
               if (!channel || channel.namespace !== namespace) { connection.abort(); return; }
               // If a reliable subgroup was abandoned, reconnect and repair the
               // latest window instead of waiting forever for another comment.
@@ -313,7 +323,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
         <p><button type="button" className="comment-author" aria-expanded={detailComment === comment.id}
           aria-controls={`${detailPrefix}-${comment.id}`}
           onClick={() => setDetailComment(current => current === comment.id ? undefined : comment.id)}>
-          {authorNames[comment.accountId] ?? comment.accountId.slice(0, 10)}
+          {comment.displayName || (comment.displayId ? `@${comment.displayId}` : authorNames[comment.accountId] ?? comment.accountId.slice(0, 10))}
         </button>{": "}{comment.body}</p>
         {comment.id.startsWith("pending-") && <span className="comment-pending" role="status">Sending…</span>}
         <div className="comment-details" id={`${detailPrefix}-${comment.id}`} hidden={detailComment !== comment.id}>
