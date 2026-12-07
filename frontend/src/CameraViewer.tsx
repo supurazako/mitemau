@@ -11,6 +11,7 @@ import { createAudioPlayback } from "./lib/audioPlayback";
 import { createPlaybackTimeline } from "./lib/mediaTiming";
 import type { PlaybackTimeline } from "./lib/mediaTiming";
 import { createCameraDecoder } from "./lib/videoDecoder";
+import { shortcutBlocked } from "./lib/shortcuts";
 import { watchTrack } from "./lib/watchTrack";
 
 type VideoSource = "camera" | "screen";
@@ -227,9 +228,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key.toLowerCase() !== "f" || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (!player.current) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (!player.current || shortcutBlocked(event.target)) return;
       event.preventDefault();
       toggleFullscreen();
     }
@@ -346,9 +345,11 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
                 onClick={() => setSourcesOpen((open) => !open)}
                 icon={<Layers aria-hidden="true" />} />
               {onToggleTheater && <IconButton label={theater ? "Exit theater" : "Theater"} pressed={theater} tip="end"
+                keyshortcuts="Alt+T"
                 onClick={onToggleTheater}
                 icon={<RectangleHorizontal aria-hidden="true" fill={theater ? "currentColor" : "none"} />} />}
               <IconButton label={fullscreen ? "Exit full screen" : "Full screen"} pressed={fullscreen} tip="end"
+                keyshortcuts="F"
                 onClick={toggleFullscreen}
                 icon={fullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />} />
             </div>
@@ -368,7 +369,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
         }}>
           {soundOn ? "Mute sound" : "Enable sound"}
         </button>
-        <button type="button" onClick={toggleFullscreen}>
+        <button type="button" aria-keyshortcuts="f" onClick={toggleFullscreen}>
           {fullscreen ? "Exit full screen" : "Full screen"}
         </button>
         {connection === "Video disconnected" && <button type="button" onClick={reconnect}>

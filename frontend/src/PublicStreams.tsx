@@ -9,6 +9,7 @@ import HlsFallback from "./HlsFallback";
 import IconButton from "./IconButton";
 import { hlsURL } from "./lib/hls";
 import { pollVisible } from "./lib/polling";
+import { shortcutBlocked } from "./lib/shortcuts";
 import { publicWatchURL } from "./lib/share";
 import { useViewer } from "./lib/viewer";
 
@@ -141,6 +142,18 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
     document.body.classList.toggle("mitemau-theater", theater);
     return () => document.body.classList.remove("mitemau-theater");
   }, [theater]);
+  // Option/Alt+T mirrors the Theater button. Use event.code because macOS
+  // Option+T does not necessarily produce the "t" key value.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return;
+      if (event.code !== "KeyT" || shortcutBlocked(event.target)) return;
+      event.preventDefault();
+      setTheater(value => !value);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   return <div className="public-watch" data-stream-id={stream.id}>
     {resource.loading && !resource.data && <>
       <p className="sr-only" role="status">Loading stream…</p>

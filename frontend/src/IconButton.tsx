@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 // Small shared icon button for the public player. The accessible name comes from
 // `label`; icons are decorative. A text label is optional (used when the control
 // must stay discoverable without hover, e.g. the chat reopen button).
-export default function IconButton({ label, icon, pressed, text, tip, onClick, className, disabled, expanded, controls, haspopup, submit }: {
+export default function IconButton({ label, icon, pressed, text, tip, onClick, className, disabled, expanded, controls, haspopup, submit, keyshortcuts }: {
   label: string;
   icon: ReactNode;
   pressed?: boolean;
@@ -16,11 +16,12 @@ export default function IconButton({ label, icon, pressed, text, tip, onClick, c
   controls?: string;
   haspopup?: boolean;
   submit?: boolean;
+  keyshortcuts?: string;
 }) {
   return <button type={submit ? "submit" : "button"}
     className={`icon-button${tip ? ` tip-${tip}` : ""}${className ? ` ${className}` : ""}`}
     aria-label={label} aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls}
-    aria-haspopup={haspopup ? "true" : undefined}
+    aria-haspopup={haspopup ? "true" : undefined} aria-keyshortcuts={keyshortcuts}
     onClick={onClick} disabled={disabled}>
     {icon}
     {text && <span className="icon-button-text">{text}</span>}
