@@ -24,8 +24,11 @@ type ParticipantAudio = {
 
 function screenAutoKey(namespace: string): string {
   const fields = namespace.split("/");
-  const stream = fields[0] === "mitemau" && fields[1] === "streams" ? fields[2] : namespace;
-  return `mitemau.screenAuto.${stream}`;
+  if (fields[0] === "mitemau" && fields[1] === "streams" && fields[2]) {
+    const participant = fields[3] === "publishers" && fields[4] ? `.${fields[4]}` : "";
+    return `mitemau.screenAuto.${fields[2]}${participant}`;
+  }
+  return `mitemau.screenAuto.${namespace}`;
 }
 
 function useVideoSource(
@@ -88,8 +91,9 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const [cameraEnabled, setCameraEnabled] = useState(true);
   // Auto-show is the default. Watch for a screen track in the background so a
   // share that starts mid-stream appears automatically; watchTrack retries while
-  // the track is absent. "Don't auto-show" is stored per stream in sessionStorage
-  // so a deliberate choice survives reloads and broadcaster reconnects in this tab.
+  // the track is absent. "Don't auto-show" is stored per participant in
+  // sessionStorage so a deliberate choice survives reloads and participant
+  // reconnects in this tab.
   const screenPreference = screenAutoKey(namespace);
   const [screenEnabled, setScreenEnabled] = useState(() => {
     try {
