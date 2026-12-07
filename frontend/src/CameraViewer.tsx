@@ -11,13 +11,15 @@ import { createPlaybackTimeline } from "./lib/mediaTiming";
 import type { PlaybackTimeline } from "./lib/mediaTiming";
 import { createCameraDecoder } from "./lib/videoDecoder";
 import { shortcutBlocked } from "./lib/shortcuts";
+import { useViewerAudio } from "./lib/viewerAudio";
 import { useViewerRelay } from "./lib/viewerRelay";
 import { watchTrack } from "./lib/watchTrack";
 
 type VideoSource = "camera" | "screen";
-type ViewerAudio = {
-  audio: AudioContext;
+type ParticipantAudio = {
   timeline: PlaybackTimeline;
+  gain: GainNode;
+  setVolume: (value: number) => void;
 };
 
 function useVideoSource(
@@ -74,12 +76,12 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
 }) {
   const publicMode = variant === "public";
   const { relay: viewerRelay, status, generation } = useViewerRelay();
-  const [audio, setAudio] = useState<ViewerAudio | null>(null);
+  const { audio: viewerAudio, context: audioContext, state: audioState } = useViewerAudio();
+  const [audio, setAudio] = useState<ParticipantAudio | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [screenEnabled, setScreenEnabled] = useState(true);
   const [preferredMain, setPreferredMain] = useState<VideoSource>("screen");
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [audioRunning, setAudioRunning] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -89,8 +91,8 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const cameraCanvas = useRef<HTMLCanvasElement>(null);
   const screenCanvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLDivElement>(null);
-  const gain = useRef<GainNode | null>(null);
   const panelId = useId();
+  const audioRunning = audioState === "running";
   const connected = status === "connected";
   const reconnecting = status === "reconnecting" || status === "disconnected";
   const connection = status === "connected" ? "" : status === "idle" || status === "connecting" ? "Connecting to video" : "Video disconnected";
@@ -112,46 +114,34 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   }, [cameraEnabled, cameraPlaying, connection, fallbackTimedOut, hlsAvailable, screenEnabled, screenPlaying]);
 
   useEffect(() => {
+    if (!audioContext) return;
+    const timeline = createPlaybackTimeline(audioContext);
+    const gain = audioContext.createGain();
+    gain.gain.value = 1;
+    gain.connect(audioContext.destination);
     let active = true;
-    const context = new AudioContext();
-    const timeline = createPlaybackTimeline(context);
-    const output = context.createGain();
-    output.gain.value = 1;
-    output.connect(context.destination);
-    gain.current = output;
-    function updateAudioState() {
-      if (active) setAudioRunning(context.state === "running");
-    }
-    context.addEventListener("statechange", updateAudioState);
-    void context.resume().then(updateAudioState).catch(() => {});
-    void Promise.resolve().then(() => { if (active) setAudio({ audio: context, timeline }); });
-    function resumeOnReturn(event: PageTransitionEvent) {
-      if (event.persisted) void context.resume().then(updateAudioState).catch(() => {});
-    }
-    window.addEventListener("pageshow", resumeOnReturn);
+    const setVolume = (value: number) => { gain.gain.value = value; };
+    queueMicrotask(() => { if (active) setAudio({ timeline, gain, setVolume }); });
     return () => {
       active = false;
-      window.removeEventListener("pageshow", resumeOnReturn);
-      context.removeEventListener("statechange", updateAudioState);
-      if (context.state !== "closed") void context.close().catch(console.error);
-      gain.current = null;
+      gain.disconnect();
+      timeline.clearAudio();
     };
-  }, []);
+  }, [audioContext]);
 
   useEffect(() => {
-    if (!audio) return;
-    if (gain.current) gain.current.gain.value = muted ? 0 : volume;
+    if (audio) audio.setVolume(muted ? 0 : volume);
   }, [audio, muted, volume]);
 
   useEffect(() => {
-    if (!audio || !soundEnabled || !audioRunning || hlsActive) return;
+    if (!audio || !audioContext || !soundEnabled || !audioRunning || hlsActive) return;
     const abort = new AbortController();
-    const { audio: context, timeline } = audio;
+    const { timeline, gain } = audio;
     void watchTrack(viewerRelay, FullTrackName.tryNew(namespace, "audio"), abort.signal, async (stream) => {
-      const playback = createAudioPlayback(context, timeline, (error) => {
+      const playback = createAudioPlayback(audioContext, timeline, (error) => {
         console.error("Could not decode audio", error);
         playback.stop();
-      }, gain.current ?? undefined);
+      }, gain);
       abort.signal.addEventListener("abort", playback.stop, { once: true });
       try {
         await playback.play(stream);
@@ -162,7 +152,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
       }
     });
     return () => { abort.abort(); timeline.clearAudio(); };
-  }, [audio, audioRunning, generation, hlsActive, namespace, soundEnabled, viewerRelay]);
+  }, [audio, audioContext, audioRunning, generation, hlsActive, namespace, soundEnabled, viewerRelay]);
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === player.current);
@@ -196,7 +186,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
     if (!soundOn) {
       setSoundEnabled(true);
       setMuted(false);
-      void audio?.audio.resume().catch(console.error);
+      void viewerAudio.resume();
     } else {
       setMuted((value) => !value);
     }
@@ -298,7 +288,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
       {!publicMode && <div className="player-controls" role="group" aria-label="Playback controls">
         <button type="button" disabled={!connected} onClick={() => {
           setSoundEnabled(!soundOn);
-          if (!soundOn) void audio?.audio.resume().catch(console.error);
+          if (!soundOn) void viewerAudio.resume();
         }}>
           {soundOn ? "Mute sound" : "Enable sound"}
         </button>
