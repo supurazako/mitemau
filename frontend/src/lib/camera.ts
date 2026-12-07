@@ -4,41 +4,31 @@ export type MicrophoneProcessing = {
   autoGainControl: boolean;
 };
 
-export const defaultMicrophoneProcessing: MicrophoneProcessing = {
-  echoCancellation: true,
-  noiseSuppression: true,
-  autoGainControl: true,
-};
-
-export const unprocessedMicrophone: MicrophoneProcessing = {
-  echoCancellation: false,
-  noiseSuppression: false,
-  autoGainControl: false,
-};
-
-export function microphoneProcessing(enabled: boolean): MicrophoneProcessing {
-  return enabled ? defaultMicrophoneProcessing : unprocessedMicrophone;
-}
-
-export function microphoneConstraints(enabled: boolean): MediaTrackConstraints {
+// Keep the WebRTC processing path (48 kHz mono) active and toggle only noise
+// suppression. Disabling echo cancellation and gain control as well makes Chrome
+// return the device's native format, such as 44.1 kHz stereo, which the Opus
+// encoder configured for 48 kHz mono cannot consume.
+export function microphoneProcessing(noiseSuppression: boolean): MicrophoneProcessing {
   return {
-    sampleRate: 48000,
-    channelCount: 1,
-    ...microphoneProcessing(enabled),
+    echoCancellation: true,
+    noiseSuppression,
+    autoGainControl: true,
   };
 }
 
-export async function startCamera(withMicrophone = false, voiceProcessing = true): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({
-    video: true,
-    audio: withMicrophone ? microphoneConstraints(voiceProcessing) : false,
-  });
+export function microphoneConstraints(noiseSuppression: boolean): MediaTrackConstraints {
+  return {
+    sampleRate: 48000,
+    channelCount: 1,
+    ...microphoneProcessing(noiseSuppression),
+  };
 }
 
-export async function applyMicrophoneProcessing(stream: MediaStream, enabled: boolean): Promise<void> {
-  const track = stream.getAudioTracks()[0];
-  if (!track) return;
-  await track.applyConstraints(microphoneProcessing(enabled));
+export async function startCamera(withMicrophone = false, noiseSuppression = true): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia({
+    video: true,
+    audio: withMicrophone ? microphoneConstraints(noiseSuppression) : false,
+  });
 }
 
 export function stopCamera(stream: MediaStream): void {
