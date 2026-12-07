@@ -6,8 +6,8 @@ Successful sign-in rotates this browser's opaque session token. **Sign out** inv
 
 ## Lifetime and activity
 
-- `SESSION_TTL`: inactivity timeout, initially `24h`.
-- `SESSION_ABSOLUTE_TTL`: maximum lifetime from authentication, initially `168h`; renewal never moves this deadline.
+- `SESSION_TTL`: inactivity timeout. The code default is `24h`; the example configuration uses `168h`.
+- `SESSION_ABSOLUTE_TTL`: maximum lifetime from authentication. The code default is `168h`; the example configuration uses `720h`. Renewal never moves this deadline.
 - `GET /api/session` reads state without extending either deadline.
 - `POST /api/session/renew` extends a still-valid session, capped by the absolute deadline. Expired sessions cannot be renewed.
 - The frontend reports visible page visits, pointer/keyboard/scroll interaction, and native media playback. Requests are throttled to once per 30 minutes per tab by default (or half the idle timeout if shorter). Timers only flush recorded activity; timers alone do not count as activity.

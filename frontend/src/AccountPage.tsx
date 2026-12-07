@@ -10,7 +10,7 @@ import { PasswordReset, PasswordSettings, PasswordSignIn, PasswordSignUp } from 
 import type { AccountAuth } from "./PasswordAuth";
 import { useCallback, useEffect, useState } from "react";
 import { useViewer } from "./lib/viewer";
-import { notifySessionChange, useSessionActivity } from "./useSessionActivity";
+import { notifySessionChange } from "./useSessionActivity";
 import type { AccountSession } from "./useSessionActivity";
 
 type Verification = {
@@ -147,7 +147,6 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
     Date.parse(account.expiresAt) <= now,
   );
   const signedIn = account.signedIn && !sessionExpired;
-  useSessionActivity(account, signedIn, setAccount);
   const accountIdentifier = account.username || account.email || "";
 
   const reloadAuth = useCallback(async () => {

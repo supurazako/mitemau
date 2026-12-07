@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useCallback, useState } from "react";
 import type { ReactNode } from "react";
 import { ViewerContext } from "./lib/viewer";
 import type { ViewerAccess } from "./lib/viewer";
+import { useSessionActivity } from "./useSessionActivity";
+import type { AccountSession } from "./useSessionActivity";
 
 const signedOut: ViewerAccess = {
   ready: true,
@@ -17,6 +19,14 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
     staff: false,
     canBroadcast: false,
   });
+  const [session, setSession] = useState<AccountSession>({ signedIn: false });
+  const onSession = useCallback((next: AccountSession) => {
+    setSession(next);
+    if (!next.signedIn) setViewer(signedOut);
+  }, []);
+  // Renewal is page-wide, not only on the account page. Viewing and Studio pages
+  // keep the session alive while the user is active.
+  useSessionActivity(session, viewer.ready && viewer.signedIn, onSession);
 
   useEffect(() => {
     let active = true;
@@ -30,20 +40,29 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
           cache: "no-store",
         });
         if (!sessionResponse.ok) {
-          if (active) setViewer(signedOut);
+          if (active) { setSession({ signedIn: false }); setViewer(signedOut); }
           return;
         }
-        const session = await sessionResponse.json();
-        if (!session.signedIn) {
-          if (active) setViewer(signedOut);
+        const sessionData = await sessionResponse.json();
+        if (!sessionData.signedIn) {
+          if (active) { setSession({ signedIn: false }); setViewer(signedOut); }
           return;
+        }
+        if (active) {
+          setSession({
+            signedIn: true,
+            expiresAt: sessionData.expiresAt,
+            renewAfterSeconds: sessionData.renewAfterSeconds,
+            username: sessionData.username,
+            email: sessionData.email,
+          });
         }
 
         const accessResponse = await fetch("/api/account/broadcaster", {
           cache: "no-store",
         });
         if (accessResponse.status === 401) {
-          if (active) setViewer(signedOut);
+          if (active) { setSession({ signedIn: false }); setViewer(signedOut); }
           return;
         }
         const access = accessResponse.ok ? await accessResponse.json() : null;
@@ -59,7 +78,7 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
       } catch {
         // Treat an unavailable session as signed out. The server remains
         // authoritative for every action.
-        if (active) setViewer(signedOut);
+        if (active) { setSession({ signedIn: false }); setViewer(signedOut); }
       } finally {
         running = false;
       }
