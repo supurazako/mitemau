@@ -84,7 +84,7 @@ func main() {
 	if err != nil || len(relayKey) != 32 {
 		log.Fatal("RELAY_AUTH_KEY must contain 32 random bytes encoded as hex")
 	}
-	broadcasters := &broadcasterServer{p: passkeys, staffIDs: staffIDs, relayAuthKey: relayKey}
+	broadcasters := &broadcasterServer{p: passkeys, staffIDs: staffIDs, relayAuthKey: relayKey, publicCache: newPublicCache(time.Second)}
 	broadcasters.routes(mux)
 	go broadcasters.runPublisherCleanup(context.Background())
 	go broadcasters.runModerationCleanup(context.Background())

@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"strings"
 )
@@ -27,6 +28,11 @@ func (s *broadcasterServer) publicStreamRoutes(mux *http.ServeMux) {
 
 func (s *broadcasterServer) publicStreams(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	const cacheKey = "public-streams"
+	if body, ok := s.publicCache.get(cacheKey); ok {
+		writeCachedJSON(w, body)
+		return
+	}
 	// A card must open a user page that currently resolves to this stream.
 	// Keep the same current-stream ordering as publicUser below.
 	rows, err := s.p.verification.db.QueryContext(r.Context(), `SELECT s.id,s.creator_id,s.title,(
@@ -63,7 +69,13 @@ func (s *broadcasterServer) publicStreams(w http.ResponseWriter, r *http.Request
 		problem(w, 503, "Could not load live streams")
 		return
 	}
-	writeJSON(w, 200, streams)
+	body, err := json.Marshal(streams)
+	if err != nil {
+		problem(w, 503, "Could not load live streams")
+		return
+	}
+	s.publicCache.set(cacheKey, body)
+	writeCachedJSON(w, body)
 }
 
 func (s *broadcasterServer) publicStream(w http.ResponseWriter, r *http.Request) {
@@ -71,6 +83,11 @@ func (s *broadcasterServer) publicStream(w http.ResponseWriter, r *http.Request)
 	id, err := streamID(r.PathValue("id"))
 	if err != nil {
 		problem(w, 400, "Invalid stream ID")
+		return
+	}
+	cacheKey := "public-stream:" + hex.EncodeToString(id)
+	if body, ok := s.publicCache.get(cacheKey); ok {
+		writeCachedJSON(w, body)
 		return
 	}
 	// One statement keeps stream state and the visible participants in one snapshot.
@@ -111,7 +128,13 @@ func (s *broadcasterServer) publicStream(w http.ResponseWriter, r *http.Request)
 		problem(w, 404, "Stream is unavailable or has ended")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"stream": item, "participants": participants})
+	body, err := json.Marshal(map[string]any{"stream": item, "participants": participants})
+	if err != nil {
+		problem(w, 503, "Could not load stream")
+		return
+	}
+	s.publicCache.set(cacheKey, body)
+	writeCachedJSON(w, body)
 }
 
 func (s *broadcasterServer) publicUser(w http.ResponseWriter, r *http.Request) {

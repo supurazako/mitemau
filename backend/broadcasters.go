@@ -12,6 +12,7 @@ type broadcasterServer struct {
 	p            *passkeyServer
 	staffIDs     map[string]bool
 	relayAuthKey []byte
+	publicCache  *publicCache
 }
 
 func parseStaffIDs(value string) (map[string]bool, error) {
