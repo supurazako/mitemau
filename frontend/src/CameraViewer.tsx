@@ -12,7 +12,7 @@ import type { PlaybackTimeline } from "./lib/mediaTiming";
 import { createCameraDecoder } from "./lib/videoDecoder";
 import { shortcutBlocked } from "./lib/shortcuts";
 import { useViewerAudio } from "./lib/viewerAudio";
-import { useViewerRelay } from "./lib/viewerRelay";
+import { useScreenViewerRelay, useViewerRelay } from "./lib/viewerRelay";
 import { watchTrack } from "./lib/watchTrack";
 
 type VideoSource = "camera" | "screen";
@@ -76,10 +76,14 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
 }) {
   const publicMode = variant === "public";
   const { relay: viewerRelay, status, generation } = useViewerRelay();
+  const { relay: screenRelay, generation: screenGeneration } = useScreenViewerRelay();
   const { audio: viewerAudio, context: audioContext, state: audioState } = useViewerAudio();
   const [audio, setAudio] = useState<ParticipantAudio | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(true);
-  const [screenEnabled, setScreenEnabled] = useState(true);
+  // Screen share is optional. Subscribing to a track that does not exist makes
+  // the relay reject the request and can tear down the whole viewer session, so
+  // start without it and let the viewer opt in from the source panel.
+  const [screenEnabled, setScreenEnabled] = useState(false);
   const [preferredMain, setPreferredMain] = useState<VideoSource>("screen");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [muted, setMuted] = useState(false);
@@ -99,7 +103,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const hlsAvailable = publicMode && HLS_FALLBACK_ENABLED && !!hlsUrl;
   const hlsActive = hlsAvailable && (fallbackTimedOut || connection === "Video disconnected");
   const cameraPlaying = useVideoSource(viewerRelay, namespace, "camera", cameraEnabled && !hlsActive, cameraCanvas, audio?.timeline, generation);
-  const screenPlaying = useVideoSource(viewerRelay, namespace, "screen", screenEnabled && !hlsActive, screenCanvas, audio?.timeline, generation);
+  const screenPlaying = useVideoSource(screenRelay, namespace, "screen", screenEnabled && !hlsActive, screenCanvas, audio?.timeline, screenGeneration);
 
   // Switch to HLS only after the bounded first-frame timeout; the hard relay
   // failure is handled by the derived hlsActive value above. Short stalls stay on
@@ -199,9 +203,8 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const screenClass = split ? "split-video split-left" : main === "screen" ? "main-video" : "video-inset";
   const cameraClass = split ? "split-video split-right" : main === "camera" ? "main-video" : "video-inset";
   const soundOn = soundEnabled && audioRunning;
-  const videoStatus = connection
-    ? connection === "Video disconnected" && reconnecting ? "Video disconnected · Reconnecting…" : connection
-    : videoPlaying ? "Playing"
+  const videoStatus = videoPlaying ? "Playing"
+    : connection ? connection === "Video disconnected" && reconnecting ? "Video disconnected · Reconnecting…" : connection
       : cameraEnabled || screenEnabled ? "Waiting for video" : "Video stopped";
 
   const sources: Array<{ source: VideoSource; label: string; playing: boolean; enabled: boolean; onToggle: () => void }> = [

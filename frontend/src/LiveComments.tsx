@@ -7,7 +7,7 @@ import IconButton from "./IconButton";
 import { commentDrafts } from "./lib/commentDraft";
 import { pollVisible } from "./lib/polling";
 import { useViewer } from "./lib/viewer";
-import { useViewerRelay } from "./lib/viewerRelay";
+import { useCommentViewerRelay } from "./lib/viewerRelay";
 import { newerComments, parseCommentSnapshot, untilAborted } from "./lib/comments";
 import type { CommentSnapshot, LiveComment } from "./lib/comments";
 
@@ -20,7 +20,7 @@ async function pause(signal: AbortSignal, ms: number) {
 export default function LiveComments({ streamID, onCollapse, variant = "studio" }: { streamID: string; onCollapse?: () => void; variant?: "public" | "studio" }) {
   const openReport = useReportComposer();
   const viewer = useViewer();
-  const { relay: viewerRelay, generation } = useViewerRelay();
+  const { relay: viewerRelay, generation } = useCommentViewerRelay();
   const [snapshot, setSnapshot] = useState<CommentSnapshot>();
   const [optimistic, setOptimistic] = useState<LiveComment | null>(null);
   const [unread, setUnread] = useState(0);

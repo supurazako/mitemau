@@ -259,9 +259,26 @@ class ViewerRelay {
 }
 
 export const viewerRelay = new ViewerRelay();
+// Optional tracks use their own sessions. The relay closes a session when a
+// requested track does not exist, so a missing screen or comment track must not
+// tear down camera/audio playback.
+export const screenViewerRelay = new ViewerRelay();
+export const commentViewerRelay = new ViewerRelay();
+
+function useViewerRelayInstance(relay: ViewerRelay) {
+  const snapshot = useSyncExternalStore(relay.subscribe, relay.getSnapshot, relay.getSnapshot);
+  useEffect(() => relay.retain(), [relay]);
+  return { relay, ...snapshot };
+}
 
 export function useViewerRelay() {
-  const snapshot = useSyncExternalStore(viewerRelay.subscribe, viewerRelay.getSnapshot, viewerRelay.getSnapshot);
-  useEffect(() => viewerRelay.retain(), []);
-  return { relay: viewerRelay, ...snapshot };
+  return useViewerRelayInstance(viewerRelay);
+}
+
+export function useScreenViewerRelay() {
+  return useViewerRelayInstance(screenViewerRelay);
+}
+
+export function useCommentViewerRelay() {
+  return useViewerRelayInstance(commentViewerRelay);
 }
