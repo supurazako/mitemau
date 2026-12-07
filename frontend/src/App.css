@@ -1000,6 +1000,15 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 .studio-sender :is(.sender-connect, .studio-camera-controls, .studio-screen) button { font-size: .875rem; }
 .studio-sender .sender-connect .studio-actions { margin-top: .375rem; }
 .studio-sender .studio-screen button + button { margin-inline-start: .25rem; }
+.studio-voice-processing {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  margin-block: .375rem;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.studio-voice-processing input { margin: 0; }
 
 @media (max-width: 54rem) {
   .studio-live-layout {

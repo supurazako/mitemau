@@ -3,7 +3,7 @@ import { Info, Video } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { startCamera, stopCamera } from "./lib/camera";
+import { applyMicrophoneProcessing, startCamera, stopCamera } from "./lib/camera";
 import { startVideoEncoding } from "./lib/videoEncoding";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { startAudioEncoding } from "./lib/audioEncoding";
@@ -30,10 +30,18 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
   controlsTarget?: HTMLElement | null;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const current = useRef<{ close: () => void } | null>(null);
   const builders = useRef<ReturnType<typeof createCameraObjectBuilders> | null>(null);
   const [status, setStatus] = useState("Stopped");
   const [error, setError] = useState("");
+  const [voiceProcessing, setVoiceProcessing] = useState(() => {
+    try {
+      return localStorage.getItem("mitemau.voiceProcessing") !== "off";
+    } catch {
+      return true;
+    }
+  });
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
 
@@ -51,6 +59,7 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
   function stop() {
     const capture = current.current;
     current.current = null;
+    streamRef.current = null;
     capture?.close();
     if (videoRef.current) videoRef.current.srcObject = null;
     setStatus("Stopped");
@@ -75,11 +84,12 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     setError("");
 
     try {
-      stream = await startCamera(publishing !== null);
+      stream = await startCamera(publishing !== null, voiceProcessing);
       if (current.current !== capture) {
         stopCamera(stream);
         return;
       }
+      streamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
       for (const track of stream.getTracks()) {
         track.addEventListener("ended", () => {
@@ -127,6 +137,21 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     }
   }
 
+  function changeVoiceProcessing(enabled: boolean) {
+    setVoiceProcessing(enabled);
+    try {
+      localStorage.setItem("mitemau.voiceProcessing", enabled ? "on" : "off");
+    } catch {
+      // Private browsing may reject storage; the choice still applies to this session.
+    }
+    const stream = streamRef.current;
+    if (!stream) return;
+    void applyMicrophoneProcessing(stream, enabled).catch((cause) => {
+      console.error("Could not change microphone processing", cause);
+      setError("Could not change microphone noise suppression.");
+    });
+  }
+
   const controls = (
     <div className="studio-camera-controls">
       <h4><Video aria-hidden="true" className="studio-icon" />Camera &amp; microphone</h4>
@@ -136,6 +161,12 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
       {status === "Running" && publishing && <p role="status">Sending camera and microphone</p>}
       {status === "Running" && !publishing && <p className="preview-only" role="status">Local preview only — not sent to the stream</p>}
       {!publishing && status !== "Running" && <p className="preview-only">Camera check only. Nothing is sent to viewers.</p>}
+      {publishing && <label className="studio-voice-processing"
+        title="Noise suppression, echo cancellation, and automatic gain for speech. Turn off to send the microphone without processing, for example live music.">
+        <input type="checkbox" checked={voiceProcessing}
+          onChange={(event) => changeVoiceProcessing(event.target.checked)} />
+        Noise suppression
+      </label>}
       <div className="studio-actions">
         {status === "Stopped" && <button className={publishing ? "primary-action" : undefined} type="button" onClick={() => void start()}>
           {publishing ? "Start camera and microphone" : "Preview camera"}
