@@ -10,7 +10,7 @@ export async function watchTrack(
   while (!signal.aborted) {
     let subscription: Awaited<ReturnType<RelaySession["subscribeMedia"]>> | undefined;
     try {
-      subscription = await relay.subscribeMedia(name);
+      subscription = await relay.subscribeMedia(name, signal);
       if (!signal.aborted) await play(subscription.stream);
     } catch (error) {
       // A source can be added after its participant's namespace is announced.

@@ -7,7 +7,7 @@ import IconButton from "./IconButton";
 import { commentDrafts } from "./lib/commentDraft";
 import { pollVisible } from "./lib/polling";
 import { useViewer } from "./lib/viewer";
-import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
+import { useViewerRelay } from "./lib/viewerRelay";
 import { newerComments, parseCommentSnapshot, untilAborted } from "./lib/comments";
 import type { CommentSnapshot, LiveComment } from "./lib/comments";
 
@@ -20,6 +20,7 @@ async function pause(signal: AbortSignal, ms: number) {
 export default function LiveComments({ streamID, onCollapse, variant = "studio" }: { streamID: string; onCollapse?: () => void; variant?: "public" | "studio" }) {
   const openReport = useReportComposer();
   const viewer = useViewer();
+  const { relay: viewerRelay, generation } = useViewerRelay();
   const [snapshot, setSnapshot] = useState<CommentSnapshot>();
   const [optimistic, setOptimistic] = useState<LiveComment | null>(null);
   const [unread, setUnread] = useState(0);
@@ -121,13 +122,15 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           if (!bootstrapped) { accept(initial); bootstrapped = true; }
           if (!initial.namespace) { setStatus("Waiting for comment publisher"); continue; }
           const namespace = initial.namespace;
-          const relay = connectRelay(TEST_RELAY_URL, abort);
+          let subscription: Awaited<ReturnType<typeof viewerRelay.subscribeMedia>> | undefined;
           let reader: ReadableStreamDefaultReader<unknown> | undefined;
-          close = () => { void reader?.cancel().catch(() => {}); void relay.disconnect().catch(console.error); };
+          close = () => {
+            void reader?.cancel().catch(() => {});
+            void subscription?.unsubscribe().catch(() => {});
+          };
           connection.signal.addEventListener("abort", close, { once: true });
           timer = window.setTimeout(abort, 10000);
-          await untilAborted(relay.ready, connection.signal);
-          const subscription = await untilAborted(relay.subscribeMedia(FullTrackName.tryNew(namespace, "comments")), connection.signal);
+          subscription = await untilAborted(viewerRelay.subscribeMedia(FullTrackName.tryNew(namespace, "comments"), connection.signal), connection.signal);
           window.clearTimeout(timer);
           const latest = await load(connection.signal);
           if (!latest) break;
@@ -178,7 +181,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     }
     void run();
     return () => { lifetime.abort(); postRequest.current?.abort(); };
-  }, [streamID, variant]);
+  }, [generation, streamID, variant, viewerRelay]);
 
   useEffect(() => {
     if (!viewer.signedIn) return;

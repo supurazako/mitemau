@@ -5,43 +5,44 @@ import type { RefObject } from "react";
 import IconButton from "./IconButton";
 import HlsFallback from "./HlsFallback";
 import { HLS_FALLBACK_ENABLED, HLS_FIRST_FRAME_TIMEOUT_MS } from "./lib/hls";
-import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 import type { RelaySession } from "./lib/moq";
 import { createAudioPlayback } from "./lib/audioPlayback";
 import { createPlaybackTimeline } from "./lib/mediaTiming";
 import type { PlaybackTimeline } from "./lib/mediaTiming";
 import { createCameraDecoder } from "./lib/videoDecoder";
 import { shortcutBlocked } from "./lib/shortcuts";
+import { useViewerRelay } from "./lib/viewerRelay";
 import { watchTrack } from "./lib/watchTrack";
 
 type VideoSource = "camera" | "screen";
-type ViewerSession = {
-  relay: RelaySession;
+type ViewerAudio = {
   audio: AudioContext;
   timeline: PlaybackTimeline;
 };
 
 function useVideoSource(
-  session: ViewerSession | null,
+  relay: Pick<RelaySession, "subscribeMedia">,
   namespace: string,
   source: VideoSource,
   enabled: boolean,
   canvas: RefObject<HTMLCanvasElement | null>,
+  timeline: PlaybackTimeline | undefined,
+  generation: number,
 ) {
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
     const output = canvas.current;
-    if (!session || !enabled || !output) return;
+    if (!timeline || !enabled || !output) return;
     const abort = new AbortController();
-    void watchTrack(session.relay, FullTrackName.tryNew(namespace, source), abort.signal, async (stream) => {
+    void watchTrack(relay, FullTrackName.tryNew(namespace, source), abort.signal, async (stream) => {
       const reader = stream.getReader();
       const cancel = () => { void reader.cancel().catch(console.error); };
       let decoder: ReturnType<typeof createCameraDecoder> | undefined;
       const stop = () => { cancel(); decoder?.close(); decoder = undefined; };
       abort.signal.addEventListener("abort", stop, { once: true });
       try {
-        decoder = createCameraDecoder(output, session.timeline,
+        decoder = createCameraDecoder(output, timeline,
           () => { if (!abort.signal.aborted) setPlaying(true); },
           (error) => { console.error("Could not decode video", error); stop(); },
         );
@@ -59,7 +60,7 @@ function useVideoSource(
       }
     });
     return () => { abort.abort(); setPlaying(false); };
-  }, [canvas, enabled, namespace, session, source]);
+  }, [canvas, enabled, generation, namespace, relay, source, timeline]);
 
   return enabled && playing;
 }
@@ -72,10 +73,8 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   hlsUrl?: string;
 }) {
   const publicMode = variant === "public";
-  const [session, setSession] = useState<ViewerSession | null>(null);
-  const [connection, setConnection] = useState("Connecting to video");
-  const [connectionAttempt, setConnectionAttempt] = useState(0);
-  const [reconnecting, setReconnecting] = useState(false);
+  const { relay: viewerRelay, status, generation } = useViewerRelay();
+  const [audio, setAudio] = useState<ViewerAudio | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [screenEnabled, setScreenEnabled] = useState(true);
   const [preferredMain, setPreferredMain] = useState<VideoSource>("screen");
@@ -91,12 +90,14 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const screenCanvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLDivElement>(null);
   const gain = useRef<GainNode | null>(null);
-  const retryDelay = useRef(1000);
   const panelId = useId();
+  const connected = status === "connected";
+  const reconnecting = status === "reconnecting" || status === "disconnected";
+  const connection = status === "connected" ? "" : status === "idle" || status === "connecting" ? "Connecting to video" : "Video disconnected";
   const hlsAvailable = publicMode && HLS_FALLBACK_ENABLED && !!hlsUrl;
   const hlsActive = hlsAvailable && (fallbackTimedOut || connection === "Video disconnected");
-  const cameraPlaying = useVideoSource(session, namespace, "camera", cameraEnabled && !hlsActive, cameraCanvas);
-  const screenPlaying = useVideoSource(session, namespace, "screen", screenEnabled && !hlsActive, screenCanvas);
+  const cameraPlaying = useVideoSource(viewerRelay, namespace, "camera", cameraEnabled && !hlsActive, cameraCanvas, audio?.timeline, generation);
+  const screenPlaying = useVideoSource(viewerRelay, namespace, "screen", screenEnabled && !hlsActive, screenCanvas, audio?.timeline, generation);
 
   // Switch to HLS only after the bounded first-frame timeout; the hard relay
   // failure is handled by the derived hlsActive value above. Short stalls stay on
@@ -112,93 +113,42 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
 
   useEffect(() => {
     let active = true;
-    let failed = false;
-    let retryTimer: number | undefined;
-    let audio: AudioContext | undefined;
-    let relay: RelaySession | undefined;
+    const context = new AudioContext();
+    const timeline = createPlaybackTimeline(context);
+    const output = context.createGain();
+    output.gain.value = 1;
+    output.connect(context.destination);
+    gain.current = output;
     function updateAudioState() {
-      if (active) setAudioRunning(audio?.state === "running");
+      if (active) setAudioRunning(context.state === "running");
     }
-    // Release only this attempt's resources; the retry loop stays alive.
-    function teardown() {
-      audio?.removeEventListener("statechange", updateAudioState);
-      if (audio && audio.state !== "closed") void audio.close().catch(console.error);
-      audio = undefined;
-      gain.current = null;
-      void relay?.disconnect().catch(console.error);
-      relay = undefined;
+    context.addEventListener("statechange", updateAudioState);
+    void context.resume().then(updateAudioState).catch(() => {});
+    void Promise.resolve().then(() => { if (active) setAudio({ audio: context, timeline }); });
+    function resumeOnReturn(event: PageTransitionEvent) {
+      if (event.persisted) void context.resume().then(updateAudioState).catch(() => {});
     }
-    function deactivate() {
-      active = false;
-      window.clearTimeout(retryTimer);
-      teardown();
-    }
-    function scheduleRetry() {
-      // HLS fallback owns recovery when it is available; retrying MoQ behind it
-      // would only race the fallback's own Retry MoQ action.
-      if (!active || hlsAvailable) return;
-      const delay = retryDelay.current;
-      retryDelay.current = Math.min(delay * 2, 10_000);
-      setReconnecting(true);
-      retryTimer = window.setTimeout(() => {
-        if (!active) return;
-        setConnection("Connecting to video");
-        setConnectionAttempt((attempt) => attempt + 1);
-      }, delay);
-    }
-    function disconnected() {
-      if (!active || failed) return;
-      failed = true;
-      setSession(null);
-      setConnection("Video disconnected");
-      setAudioRunning(false);
-      teardown();
-      scheduleRetry();
-    }
-    function pageHidden() {
-      deactivate();
-      setSession(null);
-      setConnection("Video disconnected");
-    }
-    window.addEventListener("pagehide", pageHidden);
-    try {
-      audio = new AudioContext();
-      audio.addEventListener("statechange", updateAudioState);
-      void audio.resume().catch(() => {});
-      const timeline = createPlaybackTimeline(audio);
-      gain.current = audio.createGain();
-      gain.current.gain.value = 1;
-      gain.current.connect(audio.destination);
-      const viewerRelay = connectRelay(TEST_RELAY_URL, disconnected);
-      relay = viewerRelay;
-      const viewerAudio = audio;
-      void viewerRelay.ready.then(() => {
-        if (!active) return;
-        retryDelay.current = 1000;
-        setReconnecting(false);
-        setSession({ relay: viewerRelay, audio: viewerAudio, timeline });
-        setConnection("");
-        updateAudioState();
-      }).catch(disconnected);
-    } catch (error) {
-      console.error("Could not connect to Relay", error);
-      disconnected();
-    }
+    window.addEventListener("pageshow", resumeOnReturn);
     return () => {
-      window.removeEventListener("pagehide", pageHidden);
-      deactivate();
+      active = false;
+      window.removeEventListener("pageshow", resumeOnReturn);
+      context.removeEventListener("statechange", updateAudioState);
+      if (context.state !== "closed") void context.close().catch(console.error);
+      gain.current = null;
     };
-  }, [hlsAvailable, namespace, connectionAttempt]);
+  }, []);
 
   useEffect(() => {
+    if (!audio) return;
     if (gain.current) gain.current.gain.value = muted ? 0 : volume;
-  }, [session, muted, volume]);
+  }, [audio, muted, volume]);
 
   useEffect(() => {
-    if (!session || !soundEnabled || !audioRunning || hlsActive) return;
+    if (!audio || !soundEnabled || !audioRunning || hlsActive) return;
     const abort = new AbortController();
-    void watchTrack(session.relay, FullTrackName.tryNew(namespace, "audio"), abort.signal, async (stream) => {
-      const playback = createAudioPlayback(session.audio, session.timeline, (error) => {
+    const { audio: context, timeline } = audio;
+    void watchTrack(viewerRelay, FullTrackName.tryNew(namespace, "audio"), abort.signal, async (stream) => {
+      const playback = createAudioPlayback(context, timeline, (error) => {
         console.error("Could not decode audio", error);
         playback.stop();
       }, gain.current ?? undefined);
@@ -208,11 +158,11 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
       } finally {
         abort.signal.removeEventListener("abort", playback.stop);
         playback.stop();
-        if (!abort.signal.aborted) session.timeline.clearAudio();
+        if (!abort.signal.aborted) timeline.clearAudio();
       }
     });
-    return () => { abort.abort(); session.timeline.clearAudio(); };
-  }, [audioRunning, hlsActive, namespace, session, soundEnabled]);
+    return () => { abort.abort(); timeline.clearAudio(); };
+  }, [audio, audioRunning, generation, hlsActive, namespace, soundEnabled, viewerRelay]);
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === player.current);
@@ -236,30 +186,17 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggleFullscreen]);
 
-  // pagehide deactivates the connection effect; a bfcache restore needs a new attempt.
-  useEffect(() => {
-    function onPageShow(event: PageTransitionEvent) {
-      if (!event.persisted || hlsAvailable) return;
-      setReconnecting(false);
-      setConnection("Connecting to video");
-      setConnectionAttempt((attempt) => attempt + 1);
-    }
-    window.addEventListener("pageshow", onPageShow);
-    return () => window.removeEventListener("pageshow", onPageShow);
-  }, [hlsAvailable]);
-
+  // The shared viewer session reconnects once for every component on the page.
   function reconnect() {
-    retryDelay.current = 1000;
-    setReconnecting(false);
-    setConnection("Connecting to video");
-    setConnectionAttempt((attempt) => attempt + 1);
+    setFallbackTimedOut(false);
+    viewerRelay.reconnect();
   }
 
   function toggleMute() {
     if (!soundOn) {
       setSoundEnabled(true);
       setMuted(false);
-      void session?.audio.resume().catch(console.error);
+      void audio?.audio.resume().catch(console.error);
     } else {
       setMuted((value) => !value);
     }
@@ -287,11 +224,11 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
       {sources.map(({ source, label, playing, enabled, onToggle }) => (
         <div className="source-row" key={source}>
           <span className="source-name">{label}</span>
-          <span className="source-state" data-state={playing ? "playing" : !session ? "disconnected" : enabled ? "waiting" : "stopped"}>
+          <span className="source-state" data-state={playing ? "playing" : !connected ? "disconnected" : enabled ? "waiting" : "stopped"}>
             {bothPlaying && (main === source ? "Main video · " : "Small window · ")}
-            {playing ? "Playing" : !session ? "Not connected" : enabled ? "Waiting for video" : "Stopped"}
+            {playing ? "Playing" : !connected ? "Not connected" : enabled ? "Waiting for video" : "Stopped"}
           </span>
-          <button type="button" disabled={!session} onClick={onToggle}>
+          <button type="button" disabled={!connected} onClick={onToggle}>
             {enabled ? `Stop ${label.toLowerCase()}` : `Resume ${label.toLowerCase()}`}
           </button>
         </div>
@@ -312,11 +249,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   return (
     hlsActive && hlsUrl
       ? <div className="stream-player public-player">
-        <HlsFallback src={hlsUrl} onRetryMoq={() => {
-          setFallbackTimedOut(false);
-          setConnection("Connecting to video");
-          setConnectionAttempt((attempt) => attempt + 1);
-        }} />
+        <HlsFallback src={hlsUrl} onRetryMoq={reconnect} />
       </div>
       : <div className={publicMode ? "stream-player public-player" : "stream-player"} ref={player}
         onKeyDown={(event) => { if (event.key === "Escape") setSourcesOpen(false); }}>
@@ -330,12 +263,12 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
           <div className="video-controls" role="group" aria-label="Playback controls">
             <div className="control-cluster control-left">
               <IconButton label={!soundOn ? "Enable sound" : muted ? "Unmute" : "Mute"} pressed={muted} tip="start"
-                disabled={!session} onClick={toggleMute}
+                disabled={!connected} onClick={toggleMute}
                 icon={muted || !soundOn ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />} />
               <input className="volume-control" type="range" min={0} max={1} step={0.05}
                 value={muted ? 0 : volume}
                 onChange={(event) => { setMuted(false); setVolume(Number(event.target.value)); }}
-                aria-label="Volume" disabled={!session || !soundOn} />
+                aria-label="Volume" disabled={!connected || !soundOn} />
               {connection === "Video disconnected" && <IconButton label="Reconnect" text="Reconnect"
                 onClick={reconnect}
                 icon={<RotateCw aria-hidden="true" />} />}
@@ -363,9 +296,9 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
       </div>
       {!publicMode && sourcePanel}
       {!publicMode && <div className="player-controls" role="group" aria-label="Playback controls">
-        <button type="button" disabled={!session} onClick={() => {
+        <button type="button" disabled={!connected} onClick={() => {
           setSoundEnabled(!soundOn);
-          if (!soundOn) void session?.audio.resume().catch(console.error);
+          if (!soundOn) void audio?.audio.resume().catch(console.error);
         }}>
           {soundOn ? "Mute sound" : "Enable sound"}
         </button>

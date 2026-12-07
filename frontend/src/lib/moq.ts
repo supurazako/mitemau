@@ -13,7 +13,7 @@ export type MediaPublication = {
 
 export type RelaySession = {
   ready: Promise<void>;
-  subscribeMedia: (name: FullTrackName) => Promise<{
+  subscribeMedia: (name: FullTrackName, signal?: AbortSignal) => Promise<{
     stream: ReadableStream<MoqtObject>;
     unsubscribe: () => Promise<void>;
   }>;
@@ -41,7 +41,8 @@ export function connectRelay(
 
   return {
     ready: client.init(),
-    async subscribeMedia(name) {
+    async subscribeMedia(name, signal) {
+      signal?.throwIfAborted();
       const result = await client.subscribe({
         fullTrackName: name,
         groupOrder: GroupOrder.Original,
@@ -49,6 +50,7 @@ export function connectRelay(
         forward: true,
         priority: 0,
       });
+      signal?.throwIfAborted();
       if (result instanceof RequestError) {
         throw new Error("Relay rejected the media subscription");
       }
