@@ -12,8 +12,9 @@ import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 
 export type StudioDeviceStatus = { streamId: string; status: string; sending: boolean };
 
-export default function RelayConnection({ streamID, onDeviceStatus, previewBadge, controlsTarget }: {
+export default function RelayConnection({ streamID, autoConnect = false, onDeviceStatus, previewBadge, controlsTarget }: {
   streamID: string;
+  autoConnect?: boolean;
   onDeviceStatus: (device: StudioDeviceStatus) => void;
   previewBadge?: ReactNode;
   controlsTarget?: HTMLElement | null;
@@ -36,6 +37,9 @@ export default function RelayConnection({ streamID, onDeviceStatus, previewBadge
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      // Invalidate an in-flight connect when this panel unmounts.
+      // oxlint-disable-next-line react-hooks/exhaustive-deps
+      connectionVersion.current++;
       const registration = registrationRef.current;
       registrationRef.current = null;
       void registration?.stop().catch(console.error);
@@ -107,6 +111,20 @@ export default function RelayConnection({ streamID, onDeviceStatus, previewBadge
       }
     }
   }
+
+  // Keep the auto-connect timer pointed at the latest connect closure without
+  // re-running it on every render.
+  const connectAction = useRef<() => void>(() => {});
+  useEffect(() => {
+    connectAction.current = () => { void connect(); };
+  });
+  // The creator's device connects as soon as Go Live mounts this panel. The
+  // timer keeps StrictMode's first discarded setup from opening a session.
+  useEffect(() => {
+    if (!autoConnect) return;
+    const timer = window.setTimeout(() => connectAction.current(), 0);
+    return () => window.clearTimeout(timer);
+  }, [autoConnect]);
 
   async function disconnect() {
     const version = ++connectionVersion.current;

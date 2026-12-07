@@ -9,7 +9,7 @@ import { pollVisible } from "./lib/polling";
 import { useViewer } from "./lib/viewer";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 import { newerComments, parseCommentSnapshot, untilAborted } from "./lib/comments";
-import type { CommentSnapshot } from "./lib/comments";
+import type { CommentSnapshot, LiveComment } from "./lib/comments";
 
 async function pause(signal: AbortSignal, ms: number) {
   let timer: number | undefined;
@@ -21,6 +21,8 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const openReport = useReportComposer();
   const viewer = useViewer();
   const [snapshot, setSnapshot] = useState<CommentSnapshot>();
+  const [optimistic, setOptimistic] = useState<LiveComment | null>(null);
+  const [unread, setUnread] = useState(0);
   const [status, setStatus] = useState("Connecting comments");
   const [ended, setEnded] = useState(false);
   const [body, setBody] = useState(() => commentDrafts.read(streamID));
@@ -39,13 +41,18 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const running = useRef(false);
   const view = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const latestSnapshot = useRef<CommentSnapshot | undefined>(undefined);
   const postRequest = useRef<AbortController | null>(null);
   const characters = Array.from(body.trim()).length;
   const permission = viewer.ready && !viewer.signedIn ? "signed-out" as const : permissionState;
   const suspension = typeof permission === "object" ? permission.suspension : null;
+  const comments = [
+    ...(snapshot?.comments ?? []).filter((comment) => comment.id !== optimistic?.id),
+    ...(optimistic ? [optimistic] : []),
+  ];
 
   useEffect(() => {
-    for (const { accountId } of snapshot?.comments ?? []) {
+    for (const { accountId } of [...(snapshot?.comments ?? []), ...(optimistic ? [optimistic] : [])]) {
       if (requestedAuthors.current.has(accountId)) continue;
       requestedAuthors.current.add(accountId);
       void fetch(`/api/public/users/${accountId}`, { credentials: "omit" })
@@ -57,9 +64,10 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
         })
         .catch(() => {});
     }
-  }, [snapshot]);
+  }, [optimistic, snapshot]);
 
   useEffect(() => {
+    latestSnapshot.current = undefined;
     const lifetime = new AbortController();
     let finished = false;
     let acceptedVersion = -1n;
@@ -69,7 +77,26 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
       if (lifetime.signal.aborted || finished) return;
       const next = parseCommentSnapshot(data, streamID);
       if (BigInt(next.version) > acceptedVersion) acceptedVersion = BigInt(next.version);
-      setSnapshot((current) => newerComments(current, next));
+      const current = latestSnapshot.current;
+      const merged = newerComments(current, next);
+      if (merged === current) return;
+      if (current && !pinned.current) {
+        const before = new Set(current.comments.map((comment) => comment.id));
+        const added = merged.comments.filter((comment) => !before.has(comment.id)).length;
+        if (added > 0) setUnread((value) => value + added);
+      } else {
+        setUnread(0);
+      }
+      setOptimistic((pending) => {
+        if (!pending) return pending;
+        if (merged.comments.some((comment) => comment.id === pending.id)) return null;
+        // A snapshot can confirm the post before its HTTP response arrives.
+        if (pending.id.startsWith("pending-") && merged.comments.some((comment) =>
+          comment.accountId === pending.accountId && comment.body === pending.body)) return null;
+        return pending;
+      });
+      latestSnapshot.current = merged;
+      setSnapshot(merged);
     }
     function finish() {
       finished = true;
@@ -213,7 +240,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     }
   }
 
-  useEffect(() => { if (pinned.current && view.current) view.current.scrollTop = view.current.scrollHeight; }, [snapshot]);
+  useEffect(() => { if (pinned.current && view.current) view.current.scrollTop = view.current.scrollHeight; }, [snapshot, optimistic]);
 
   async function post() {
     if (running.current || ended || suspension !== null || typeof permission !== "object" || characters === 0 || characters > 500) return;
@@ -221,13 +248,53 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     const request = new AbortController(); postRequest.current = request;
     const text = body.trim();
     if (pending.current?.body !== text) pending.current = { requestId: crypto.randomUUID().replaceAll("-", ""), body: text };
+    const requestId = pending.current?.requestId;
+    const lastSequence = latestSnapshot.current?.comments.at(-1)?.sequence;
+    if (viewer.accountId && requestId) {
+      setOptimistic({
+        id: `pending-${requestId}`,
+        sequence: lastSequence ? String(BigInt(lastSequence) + 1n) : "1",
+        accountId: viewer.accountId,
+        body: text,
+        postedAt: new Date().toISOString(),
+      });
+    }
+    setBody("");
+    pinned.current = true;
     try {
       const response = await fetch(`/api/streams/${streamID}/comments`, { method: "POST", signal: request.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(pending.current) });
       if (!response.ok) throw new Error((await response.json()).error || "Could not post comment");
-      if (!request.signal.aborted) { setBody(""); commentDrafts.clear(streamID); pending.current = null; pinned.current = true; setPostStatus("Comment sent"); }
+      if (!request.signal.aborted) {
+        const result = await response.json() as { id?: string };
+        if (typeof result.id === "string" && /^[a-f0-9]{32}$/.test(result.id)) {
+          setOptimistic((current) => current ? { ...current, id: result.id! } : current);
+        }
+        commentDrafts.clear(streamID);
+        pending.current = null;
+        setPostStatus("Comment sent");
+      }
     } catch (cause) {
-      if (!request.signal.aborted) setPostStatus(cause instanceof Error ? cause.message : String(cause));
+      if (!request.signal.aborted) {
+        setOptimistic((current) => current?.id.startsWith("pending-") ? null : current);
+        setBody((current) => current || text);
+        setPostStatus(cause instanceof Error ? cause.message : String(cause));
+      }
     } finally { running.current = false; if (!request.signal.aborted) setPosting(false); }
+  }
+
+  function onFeedScroll() {
+    const element = view.current;
+    if (!element) return;
+    const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
+    pinned.current = atBottom;
+    if (atBottom) setUnread(0);
+  }
+
+  function jumpToLatest() {
+    pinned.current = true;
+    setUnread(0);
+    const element = view.current;
+    if (element) element.scrollTop = element.scrollHeight;
   }
 
   return <section className="live-comments" aria-label="Live comments">
@@ -237,22 +304,26 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
         icon={<PanelRightClose aria-hidden="true" />} />}
     </div>
     {(variant === "public" || status !== "Comments connected") && <p className="chat-status" role="status">{status}</p>}
-    <div className="comment-feed" role="region" aria-label="Recent comments" tabIndex={0} ref={view} onScroll={() => { const element = view.current; if (element) pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24; }}>
-      {!ended && snapshot?.comments.length === 0 && <p>No comments yet.</p>}
-      <ol>{snapshot?.comments.map((comment) => <li key={comment.id} data-comment-id={comment.id}>
+    <div className="comment-feed" role="region" aria-label="Recent comments" tabIndex={0} ref={view} onScroll={onFeedScroll}>
+      {!ended && snapshot?.comments.length === 0 && !optimistic && <p>No comments yet.</p>}
+      <ol>{comments.map((comment) => <li key={comment.id} data-comment-id={comment.id}>
         <p><button type="button" className="comment-author" aria-expanded={detailComment === comment.id}
           aria-controls={`${detailPrefix}-${comment.id}`}
           onClick={() => setDetailComment(current => current === comment.id ? undefined : comment.id)}>
           {authorNames[comment.accountId] ?? comment.accountId.slice(0, 10)}
         </button>{": "}{comment.body}</p>
+        {comment.id.startsWith("pending-") && <span className="comment-pending" role="status">Sending…</span>}
         <div className="comment-details" id={`${detailPrefix}-${comment.id}`} hidden={detailComment !== comment.id}>
           <time dateTime={comment.postedAt}>{new Date(comment.postedAt).toLocaleString()}</time>
           <AppLink href={`/${comment.accountId}`}>View profile</AppLink>
           {viewer.signedIn && comment.accountId !== viewer.accountId && <button type="button" aria-haspopup="dialog"
             onClick={() => openReport({ comment, streamId: streamID })}>Report comment</button>}
         </div>
-        {canDelete && viewer.signedIn && !ended && <button type="button" disabled={deleting !== null} onClick={() => void removeComment(comment.id)} aria-label={`Delete comment by ${comment.accountId.slice(0, 10)} at ${new Date(comment.postedAt).toLocaleTimeString()}`}>{deleting === comment.id ? "Deleting…" : "Delete"}</button>}
+        {canDelete && viewer.signedIn && !ended && !comment.id.startsWith("pending-") && <button type="button" disabled={deleting !== null} onClick={() => void removeComment(comment.id)} aria-label={`Delete comment by ${comment.accountId.slice(0, 10)} at ${new Date(comment.postedAt).toLocaleTimeString()}`}>{deleting === comment.id ? "Deleting…" : "Delete"}</button>}
       </li>)}</ol>
+      {unread > 0 && <button type="button" className="comment-jump" onClick={jumpToLatest}>
+        {unread > 99 ? "99+" : unread} new {unread === 1 ? "comment" : "comments"} <span aria-hidden="true">↓</span>
+      </button>}
     </div>
     {suspension !== null && <p role="status">Posting suspended: {suspension}</p>}
     {!ended && suspension === null && <form onSubmit={(event) => { event.preventDefault(); void post(); }}>

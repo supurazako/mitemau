@@ -187,6 +187,9 @@ a { color: var(--accent); }
   padding-block: 0;
 }
 @media (min-width: 52rem) {
+  #root:has(.public-page.public-user-page .public-watch) {
+    block-size: 100dvh;
+  }
   .public-page.public-user-page:has(.public-watch) {
     display: flex;
     flex-direction: column;
@@ -237,6 +240,39 @@ a { color: var(--accent); }
 .public-page :focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .live-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem; }
 .live-card { border: 1px solid var(--border); border-radius: .875rem; background: var(--surface); }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.skeleton {
+  border-radius: .5rem;
+  background: linear-gradient(100deg, var(--accent-bg) 30%, var(--surface) 50%, var(--accent-bg) 70%);
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+.skeleton-card { overflow: hidden; }
+.skeleton-thumbnail { aspect-ratio: 16 / 9; border-radius: 0; border-bottom: 1px solid var(--border); }
+.skeleton-line { height: .9rem; margin: 1rem; }
+.skeleton-line-title { width: 65%; height: 1.25rem; margin-bottom: .5rem; }
+.skeleton-line-meta { width: 35%; margin-top: 0; }
+.skeleton-player { aspect-ratio: 16 / 9; }
+.skeleton-chat { min-height: 16rem; border-radius: .875rem; }
+.skeleton-heading { width: min(16rem, 50%); height: 2.25rem; margin-block: 0 1.5rem; }
+.public-page .skeleton-heading { margin-block: .5rem 1.5rem; }
 .live-card-link { display: block; text-decoration: none; color: var(--text-h); border-radius: .875rem .875rem 0 0; }
 .live-card-link:hover h2 { text-decoration: underline; text-underline-offset: .2em; }
 .default-thumbnail {
@@ -638,6 +674,20 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 .comment-feed li + li { margin-top: .125rem; }
 .comment-feed p { white-space: pre-wrap; margin-block: .25rem; }
 .comment-feed button { font-size: .8125rem; margin-inline-end: .25rem; }
+.comment-pending { display: block; margin: -.1rem .25rem .25rem; font-size: .8125rem; color: var(--text); }
+.comment-feed .comment-jump {
+  position: sticky;
+  z-index: 1;
+  bottom: .25rem;
+  display: block;
+  margin: .5rem auto 0;
+  box-shadow: 0 .25rem 1rem rgb(0 0 0 / 20%);
+}
+.public-watch .watch-layout .live-comments .comment-feed .comment-jump {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
 .live-comments form, .report-dialog form { display: grid; gap: .5rem; justify-items: start; }
 .report-dialog form { margin-top: .75rem; }
 .live-comments label, .report-dialog label { width: 100%; }

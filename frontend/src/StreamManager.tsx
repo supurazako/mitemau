@@ -66,7 +66,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
   const currentDevice = device?.streamId === current?.id ? device : undefined;
   const live = current?.state === "live";
   const canPreview = canPublish && !suspended && (!current || live);
-  const deviceNotice = currentDevice?.status === "Connected" ? currentDevice.sending ? "" : "No sources sending"
+  const deviceNotice = currentDevice?.status === "Connected" ? currentDevice.sending ? "" : "Device connected · Start the camera to send"
     : currentDevice?.status === "Connecting" ? "Device connecting…"
     : currentDevice?.status === "Disconnecting" ? "Device disconnecting…"
     : currentDevice?.status === "Failed" ? "Connection failed · Not sending"
@@ -185,7 +185,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
                 disabled={busy || !canPublish || !title.trim()}>{busy ? "Starting stream…" : "Go live"}</button>
               <p id="studio-start-hint">{busy ? "Opening the stream." : !title.trim()
                 ? "Enter a title to enable Go live."
-                : "Go live opens the channel. Connect this device to send media."}</p>
+                : "Go live opens the channel and connects this device. Start the camera when you are ready to send media."}</p>
             </div>
           </form>
           <div className="studio-panel studio-sender studio-preflight">
@@ -200,7 +200,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
             {canPublish && <div className="studio-live-device">
               {WHIP_INGEST_ENABLED && viewer.accountId &&
                 <WhipIngest key={`whip-${current.id}`} streamID={current.id} accountID={viewer.accountId} />}
-              <RelayConnection key={`publish-${current.id}`} streamID={current.id} onDeviceStatus={setDevice}
+              <RelayConnection key={`publish-${current.id}`} streamID={current.id} autoConnect={!!isCreator} onDeviceStatus={setDevice}
                 controlsTarget={mobileStudio ? sourcesTarget : undefined}
                 previewBadge={mobileStudio ? <StudioLiveStatus live startedAt={current.startedAt} /> : undefined} />
             </div>}

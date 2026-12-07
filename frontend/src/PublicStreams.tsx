@@ -77,13 +77,37 @@ function LoadError({ message, reload }: { message: string; reload: () => void })
   return <div role="alert"><p>{message}</p><button onClick={reload}>Try again</button></div>;
 }
 
+function LiveListSkeleton() {
+  return <div className="live-grid" aria-hidden="true">
+    {[0, 1, 2].map((item) => <article className="live-card skeleton-card" key={item}>
+      <div className="skeleton skeleton-thumbnail" />
+      <div className="skeleton skeleton-line skeleton-line-title" />
+      <div className="skeleton skeleton-line skeleton-line-meta" />
+    </article>)}
+  </div>;
+}
+
+function WatchSkeleton() {
+  return <div className="watch-layout watch-skeleton" aria-hidden="true">
+    <div className="watch-media">
+      <div className="skeleton skeleton-player" />
+      <div className="skeleton skeleton-line skeleton-line-title" />
+      <div className="skeleton skeleton-line skeleton-line-meta" />
+    </div>
+    <div className="skeleton skeleton-chat" />
+  </div>;
+}
+
 export function LiveList() {
   const resource = usePublicResource<LiveListing[]>("/api/public/streams");
   return <main className="public-page">
     <header className="page-heading">
       <h1>Live streams</h1>
     </header>
-    {resource.loading && !resource.data && <p className="public-notice" role="status">Loading live streams…</p>}
+    {resource.loading && !resource.data && <>
+      <p className="sr-only" role="status">Loading live streams…</p>
+      <LiveListSkeleton />
+    </>}
     <LoadError message={resource.error || (resource.unavailable ? "Live streams are unavailable." : "")} reload={resource.reload} />
     {!resource.error && resource.data?.length === 0 &&
       <p className="public-notice" role="status">No streams are live right now.</p>}
@@ -109,6 +133,7 @@ export function LiveList() {
 
 function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStream; accountID: string; profileName: string }) {
   const resource = usePublicResource<StreamDetail>(`/api/public/streams/${stream.id}`);
+  const viewer = useViewer();
   const [theater, setTheater] = useState(false);
   const [chatOpen, setChatOpen] = useState(true);
   const title = resource.data?.stream.title ?? stream.title;
@@ -117,7 +142,10 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
     return () => document.body.classList.remove("mitemau-theater");
   }, [theater]);
   return <div className="public-watch" data-stream-id={stream.id}>
-    {resource.loading && !resource.data && <p className="public-notice" role="status">Loading stream…</p>}
+    {resource.loading && !resource.data && <>
+      <p className="sr-only" role="status">Loading stream…</p>
+      <WatchSkeleton />
+    </>}
     <LoadError message={resource.error} reload={resource.reload} />
     {resource.unavailable && <div className="public-notice">
       <p role="status">This stream is unavailable or has ended.</p>
@@ -142,6 +170,8 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
             <h1 className="stream-title">{title}</h1>
           </div>
           <p className="streamer"><AppLink href={`/${accountID}`}>{profileName}</AppLink></p>
+          {viewer.signedIn && viewer.canBroadcast && viewer.accountId !== accountID &&
+            <AppLink href={`/broadcasting/invitations/${accountID}`}>Invite to a stream</AppLink>}
           <CopyLink url={publicWatchURL(window.location)} note="This link is a permanent participant page. It can be offline later." />
           <details className="stream-details">
             <summary>Details</summary>
@@ -168,18 +198,23 @@ export function UserPage({ accountID }: { accountID: string }) {
   const profile = resource.data;
   const profileName = profile?.displayName || profile?.displayId || "User";
   return <main className="public-page public-user-page">
-    {!profile?.stream && <h1>{profileName}</h1>}
+    {!profile?.stream && (resource.loading && !resource.data
+      ? <h1 className="skeleton skeleton-heading" aria-hidden="true" />
+      : <h1>{profileName}</h1>)}
     {profile?.displayId && !profile?.stream && <p>@{profile.displayId}</p>}
-    {resource.loading && !resource.data && <p className="public-notice" role="status">Loading user stream…</p>}
+    {resource.loading && !resource.data && <>
+      <p className="sr-only" role="status">Loading user stream…</p>
+      <WatchSkeleton />
+    </>}
     <LoadError message={resource.error} reload={resource.reload} />
     {resource.unavailable && <p role="status">User not found.</p>}
-    {resource.data && viewer.signedIn && viewer.canBroadcast && viewer.accountId !== resource.data.accountId &&
-      <AppLink href={`/broadcasting/invitations/${resource.data.accountId}`}>Invite to a stream</AppLink>}
     {resource.data?.stream
       ? <StreamPlayback key={resource.data.stream.id} stream={resource.data.stream} accountID={resource.data.accountId} profileName={profileName} />
       : resource.data && <div className="public-notice">
         <p role="status">Offline</p>
         <AppLink href="/">Browse live streams</AppLink>
+        {viewer.signedIn && viewer.canBroadcast && viewer.accountId !== resource.data.accountId &&
+          <AppLink href={`/broadcasting/invitations/${resource.data.accountId}`}>Invite to a stream</AppLink>}
         <ReportUser targetId={resource.data.accountId} />
       </div>}
   </main>;

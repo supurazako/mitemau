@@ -1,6 +1,6 @@
 import { FullTrackName } from "moqtail";
 import { Layers, Maximize, Minimize, RectangleHorizontal, RotateCw, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import IconButton from "./IconButton";
 import HlsFallback from "./HlsFallback";
@@ -74,6 +74,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const [session, setSession] = useState<ViewerSession | null>(null);
   const [connection, setConnection] = useState("Connecting to video");
   const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const [reconnecting, setReconnecting] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [screenEnabled, setScreenEnabled] = useState(true);
   const [preferredMain, setPreferredMain] = useState<VideoSource>("screen");
@@ -89,6 +90,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const screenCanvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLDivElement>(null);
   const gain = useRef<GainNode | null>(null);
+  const retryDelay = useRef(1000);
   const panelId = useId();
   const hlsAvailable = publicMode && HLS_FALLBACK_ENABLED && !!hlsUrl;
   const hlsActive = hlsAvailable && (fallbackTimedOut || connection === "Video disconnected");
@@ -109,26 +111,55 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
 
   useEffect(() => {
     let active = true;
+    let failed = false;
+    let retryTimer: number | undefined;
     let audio: AudioContext | undefined;
     let relay: RelaySession | undefined;
     function updateAudioState() {
       if (active) setAudioRunning(audio?.state === "running");
     }
-    function close() {
-      active = false;
+    // Release only this attempt's resources; the retry loop stays alive.
+    function teardown() {
       audio?.removeEventListener("statechange", updateAudioState);
       if (audio && audio.state !== "closed") void audio.close().catch(console.error);
+      audio = undefined;
       gain.current = null;
       void relay?.disconnect().catch(console.error);
+      relay = undefined;
+    }
+    function deactivate() {
+      active = false;
+      window.clearTimeout(retryTimer);
+      teardown();
+    }
+    function scheduleRetry() {
+      // HLS fallback owns recovery when it is available; retrying MoQ behind it
+      // would only race the fallback's own Retry MoQ action.
+      if (!active || hlsAvailable) return;
+      const delay = retryDelay.current;
+      retryDelay.current = Math.min(delay * 2, 10_000);
+      setReconnecting(true);
+      retryTimer = window.setTimeout(() => {
+        if (!active) return;
+        setConnection("Connecting to video");
+        setConnectionAttempt((attempt) => attempt + 1);
+      }, delay);
     }
     function disconnected() {
-      if (!active) return;
+      if (!active || failed) return;
+      failed = true;
       setSession(null);
       setConnection("Video disconnected");
       setAudioRunning(false);
-      close();
+      teardown();
+      scheduleRetry();
     }
-    window.addEventListener("pagehide", disconnected);
+    function pageHidden() {
+      deactivate();
+      setSession(null);
+      setConnection("Video disconnected");
+    }
+    window.addEventListener("pagehide", pageHidden);
     try {
       audio = new AudioContext();
       audio.addEventListener("statechange", updateAudioState);
@@ -142,6 +173,8 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
       const viewerAudio = audio;
       void viewerRelay.ready.then(() => {
         if (!active) return;
+        retryDelay.current = 1000;
+        setReconnecting(false);
         setSession({ relay: viewerRelay, audio: viewerAudio, timeline });
         setConnection("");
         updateAudioState();
@@ -151,10 +184,10 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
       disconnected();
     }
     return () => {
-      window.removeEventListener("pagehide", disconnected);
-      close();
+      window.removeEventListener("pagehide", pageHidden);
+      deactivate();
     };
-  }, [namespace, connectionAttempt]);
+  }, [hlsAvailable, namespace, connectionAttempt]);
 
   useEffect(() => {
     if (gain.current) gain.current.gain.value = muted ? 0 : volume;
@@ -186,9 +219,41 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
     return () => document.removeEventListener("fullscreenchange", update);
   }, []);
 
-  function toggleFullscreen() {
+  const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void player.current?.requestFullscreen().catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== "f" || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!player.current) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
+      event.preventDefault();
+      toggleFullscreen();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleFullscreen]);
+
+  // pagehide deactivates the connection effect; a bfcache restore needs a new attempt.
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (!event.persisted || hlsAvailable) return;
+      setReconnecting(false);
+      setConnection("Connecting to video");
+      setConnectionAttempt((attempt) => attempt + 1);
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [hlsAvailable]);
+
+  function reconnect() {
+    retryDelay.current = 1000;
+    setReconnecting(false);
+    setConnection("Connecting to video");
+    setConnectionAttempt((attempt) => attempt + 1);
   }
 
   function toggleMute() {
@@ -208,8 +273,10 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const screenClass = split ? "split-video split-left" : main === "screen" ? "main-video" : "video-inset";
   const cameraClass = split ? "split-video split-right" : main === "camera" ? "main-video" : "video-inset";
   const soundOn = soundEnabled && audioRunning;
-  const videoStatus = connection || (videoPlaying ? "Playing"
-    : cameraEnabled || screenEnabled ? "Waiting for video" : "Video stopped");
+  const videoStatus = connection
+    ? connection === "Video disconnected" && reconnecting ? "Video disconnected · Reconnecting…" : connection
+    : videoPlaying ? "Playing"
+      : cameraEnabled || screenEnabled ? "Waiting for video" : "Video stopped";
 
   const sources: Array<{ source: VideoSource; label: string; playing: boolean; enabled: boolean; onToggle: () => void }> = [
     { source: "camera", label: "Camera", playing: cameraPlaying, enabled: cameraEnabled, onToggle: () => setCameraEnabled(!cameraEnabled) },
@@ -271,10 +338,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
                 onChange={(event) => { setMuted(false); setVolume(Number(event.target.value)); }}
                 aria-label="Volume" disabled={!session || !soundOn} />
               {connection === "Video disconnected" && <IconButton label="Reconnect" text="Reconnect"
-                onClick={() => {
-                  setConnection("Connecting to video");
-                  setConnectionAttempt((attempt) => attempt + 1);
-                }}
+                onClick={reconnect}
                 icon={<RotateCw aria-hidden="true" />} />}
             </div>
             <div className="control-cluster control-right">
@@ -307,10 +371,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
         <button type="button" onClick={toggleFullscreen}>
           {fullscreen ? "Exit full screen" : "Full screen"}
         </button>
-        {connection === "Video disconnected" && <button type="button" onClick={() => {
-          setConnection("Connecting to video");
-          setConnectionAttempt((attempt) => attempt + 1);
-        }}>
+        {connection === "Video disconnected" && <button type="button" onClick={reconnect}>
           Reconnect
         </button>}
       </div>}
