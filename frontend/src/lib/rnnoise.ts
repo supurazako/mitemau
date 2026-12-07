@@ -16,6 +16,22 @@ export type RnnoiseTrack = {
   stop: () => void;
 };
 
+export type PreparedRnnoise = {
+  context: AudioContext;
+  ready: Promise<void>;
+};
+
+/**
+ * Create and resume the RNNoise context synchronously from a user gesture.
+ * Call this before awaiting getUserMedia; otherwise Chrome may keep a context
+ * created after the await suspended, producing a silent processed track.
+ */
+export function prepareRnnoiseContext(): PreparedRnnoise {
+  const context = new AudioContext({ sampleRate: 48_000, latencyHint: "interactive" });
+  const ready = context.resume();
+  return { context, ready };
+}
+
 let wasmBinary: Promise<ArrayBuffer> | undefined;
 
 function loadBinary(): Promise<ArrayBuffer> {
@@ -26,12 +42,15 @@ function loadBinary(): Promise<ArrayBuffer> {
   return wasmBinary;
 }
 
-export async function createRnnoiseTrack(microphone: MediaStreamTrack): Promise<RnnoiseTrack> {
+export async function createRnnoiseTrack(
+  microphone: MediaStreamTrack,
+  prepared?: PreparedRnnoise,
+): Promise<RnnoiseTrack> {
   const binary = await loadBinary();
-  const context = new AudioContext({ sampleRate: 48_000, latencyHint: "interactive" });
+  const { context, ready } = prepared ?? prepareRnnoiseContext();
   try {
+    await ready;
     if (context.sampleRate !== 48_000) throw new Error("RNNoise requires a 48 kHz audio context");
-    await context.resume();
     if (context.state !== "running") throw new Error("RNNoise audio context is not running");
     await context.audioWorklet.addModule(rnnoiseWorkletPath);
     const source = context.createMediaStreamSource(new MediaStream([microphone]));

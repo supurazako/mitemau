@@ -3,10 +3,11 @@ import { Info, Video } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { createRnnoiseTrack } from "./lib/rnnoise";
-import type { RnnoiseTrack } from "./lib/rnnoise";
+import { createRnnoiseTrack, prepareRnnoiseContext } from "./lib/rnnoise";
+import type { PreparedRnnoise, RnnoiseTrack } from "./lib/rnnoise";
 import { microphoneConstraints, startCamera, stopCamera } from "./lib/camera";
-import type { NoiseSuppressionMode } from "./lib/camera";import { startVideoEncoding } from "./lib/videoEncoding";
+import type { NoiseSuppressionMode } from "./lib/camera";
+import { startVideoEncoding } from "./lib/videoEncoding";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { startAudioEncoding } from "./lib/audioEncoding";
 import { createAudioObjectBuilder } from "./lib/audioObjects";
@@ -82,10 +83,20 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     let audio: ReturnType<typeof startAudioEncoding> | undefined;
     let source: ReturnType<BroadcastPublication["acquire"]> | undefined;
     let rnnoise: RnnoiseTrack | undefined;
+    let prepared: PreparedRnnoise | undefined;
     let appliedMode: NoiseSuppressionMode = noiseMode;
+    if (publishing && noiseMode === "rnnoise") {
+      try {
+        // Must run before the first await so Chrome starts the context from the click.
+        prepared = prepareRnnoiseContext();
+      } catch (cause) {
+        console.error("Could not create the RNNoise audio context", cause);
+      }
+    }
     const capture = {
       close() {
         rnnoise?.stop();
+        void prepared?.context.close().catch(() => {});
         if (stream) stopCamera(stream);
         void video?.stop().catch(console.error);
         void audio?.stop().catch(console.error);
@@ -99,6 +110,7 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     try {
       stream = await startCamera(publishing !== null, noiseMode);
       if (current.current !== capture) {
+        void prepared?.context.close().catch(() => {});
         stopCamera(stream);
         return;
       }
@@ -115,10 +127,12 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
         let audioLatencyUs = 0;
         if (noiseMode === "rnnoise") {
           try {
-            rnnoise = await createRnnoiseTrack(microphone);
+            rnnoise = await createRnnoiseTrack(microphone, prepared);
+            prepared = undefined;
             audioTrack = rnnoise.track;
             audioLatencyUs = rnnoise.latencyUs;
           } catch (cause) {
+            prepared = undefined;
             console.error("Could not start RNNoise", cause);
             if (current.current !== capture) return;
             const fallback = await navigator.mediaDevices.getUserMedia({

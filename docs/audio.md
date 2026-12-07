@@ -27,6 +27,9 @@ available), registers the worklet, and connects:
 - The worklet buffers 128-sample render quanta into 480-sample RNNoise frames.
   Its output is delayed by 1280 samples (26.7 ms at 48 kHz); the capture
   timeline subtracts that delay so audio stays aligned with video.
+- Chrome only starts the audio context from a user gesture. The studio creates
+  and resumes it before `getUserMedia`, so a slow permission prompt cannot leave
+  the context suspended and the processed track silent.
 - The default model outputs speech roughly 6 dB below the input, so the gain
   stage restores the level before Opus.
 - If the worklet, WebAssembly, or 48 kHz audio context cannot start, the
