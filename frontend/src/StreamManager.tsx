@@ -11,6 +11,7 @@ import CameraPreview from "./CameraPreview";
 import CopyLink from "./CopyLink";
 import WhipIngest from "./WhipIngest";
 import { WHIP_INGEST_ENABLED } from "./lib/hls";
+import { pollVisible } from "./lib/polling";
 import { participantWatchURL } from "./lib/share";
 import { useViewer } from "./lib/viewer";
 
@@ -88,8 +89,8 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2000);
-    return () => { active = false; window.clearInterval(timer); };
+    const stop = pollVisible(() => void refresh(), 2000);
+    return () => { active = false; stop(); };
   }, []);
 
   async function action(operation: "create" | "start" | "end" | "leave") {

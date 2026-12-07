@@ -8,6 +8,7 @@ import CopyLink from "./CopyLink";
 import HlsFallback from "./HlsFallback";
 import IconButton from "./IconButton";
 import { hlsURL } from "./lib/hls";
+import { pollVisible } from "./lib/polling";
 import { publicWatchURL } from "./lib/share";
 import { useViewer } from "./lib/viewer";
 
@@ -55,10 +56,10 @@ function usePublicResource<T>(path: string) {
       }
     }
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2000);
+    const stop = pollVisible(() => void refresh(), 2000);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      stop();
     };
   }, [path, attempt]);
 

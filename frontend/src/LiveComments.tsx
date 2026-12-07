@@ -5,14 +5,15 @@ import { FullTrackName } from "moqtail";
 import { AppLink } from "./AppLink";
 import IconButton from "./IconButton";
 import { commentDrafts } from "./lib/commentDraft";
+import { pollVisible } from "./lib/polling";
 import { useViewer } from "./lib/viewer";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 import { newerComments, parseCommentSnapshot, untilAborted } from "./lib/comments";
 import type { CommentSnapshot } from "./lib/comments";
 
-async function pause(signal: AbortSignal) {
+async function pause(signal: AbortSignal, ms: number) {
   let timer: number | undefined;
-  try { await untilAborted(new Promise<void>((resolve) => { timer = window.setTimeout(resolve, 1000); }), signal); }
+  try { await untilAborted(new Promise<void>((resolve) => { timer = window.setTimeout(resolve, ms); }), signal); }
   finally { window.clearTimeout(timer); }
 }
 
@@ -23,7 +24,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const [status, setStatus] = useState("Connecting comments");
   const [ended, setEnded] = useState(false);
   const [body, setBody] = useState(() => commentDrafts.read(streamID));
-  const [permission, setPermission] = useState<"loading" | "signed-out" | { suspension: string | null }>("loading");
+  const [permissionState, setPermissionState] = useState<"loading" | "signed-out" | { suspension: string | null }>("loading");
   const [posting, setPosting] = useState(false);
   const [postStatus, setPostStatus] = useState("");
   const [canDelete, setCanDelete] = useState(false);
@@ -40,6 +41,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const pinned = useRef(true);
   const postRequest = useRef<AbortController | null>(null);
   const characters = Array.from(body.trim()).length;
+  const permission = viewer.ready && !viewer.signedIn ? "signed-out" as const : permissionState;
   const suspension = typeof permission === "object" ? permission.suspension : null;
 
   useEffect(() => {
@@ -62,6 +64,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     let finished = false;
     let acceptedVersion = -1n;
     let bootstrapped = false;
+    let retryDelay = 1000;
     function accept(data: unknown) {
       if (lifetime.signal.aborted || finished) return;
       const next = parseCommentSnapshot(data, streamID);
@@ -105,10 +108,11 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           accept(latest);
           if (lifetime.signal.aborted) break;
           setStatus("Comments connected");
+          retryDelay = 1000;
           let polling = false;
           let missingUpdates = 0;
           timer = window.setInterval(() => {
-            if (polling || connection.signal.aborted) return;
+            if (polling || connection.signal.aborted || document.visibilityState !== "visible") return;
             polling = true;
             void load(connection.signal, true).then((channel) => {
               if (!channel || channel.namespace !== namespace) { connection.abort(); return; }
@@ -138,7 +142,10 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           window.clearTimeout(timer); window.clearInterval(timer);
           connection.abort(); close?.();
           lifetime.signal.removeEventListener("abort", abort);
-          if (!lifetime.signal.aborted && !finished) await pause(lifetime.signal).catch(() => {});
+          if (!lifetime.signal.aborted && !finished) {
+            await pause(lifetime.signal, retryDelay).catch(() => {});
+            retryDelay = Math.min(5000, retryDelay * 2);
+          }
         }
       }
     }
@@ -147,6 +154,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   }, [streamID, variant]);
 
   useEffect(() => {
+    if (!viewer.signedIn) return;
     const controller = new AbortController();
     let loading = false;
     async function refresh() {
@@ -160,11 +168,12 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
       finally { loading = false; }
     }
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2000);
-    return () => { controller.abort(); deletion.current?.abort(); window.clearInterval(timer); };
-  }, [streamID]);
+    const stop = pollVisible(() => void refresh(), 2000);
+    return () => { controller.abort(); deletion.current?.abort(); stop(); };
+  }, [streamID, viewer.signedIn]);
 
   useEffect(() => {
+    if (!viewer.signedIn) return;
     const controller = new AbortController();
     let loading = false;
     async function refresh() {
@@ -172,17 +181,17 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
       loading = true;
       try {
         const response = await fetch("/api/account/comment-permission", { signal: controller.signal, cache: "no-store" });
-        if (response.status === 401) { if (!controller.signal.aborted) setPermission("signed-out"); return; }
+        if (response.status === 401) { if (!controller.signal.aborted) setPermissionState("signed-out"); return; }
         if (!response.ok) return;
         const data = await response.json();
-        if (!controller.signal.aborted) setPermission({ suspension: data.postingAllowed ? null : data.reason || "Comment posting is suspended" });
+        if (!controller.signal.aborted) setPermissionState({ suspension: data.postingAllowed ? null : data.reason || "Comment posting is suspended" });
       } catch { /* The posting API remains authoritative during connection loss. */ }
       finally { loading = false; }
     }
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2000);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, []);
+    const stop = pollVisible(() => void refresh(), 5000);
+    return () => { controller.abort(); stop(); };
+  }, [viewer.ready, viewer.signedIn]);
 
   async function removeComment(id: string) {
     if (deletion.current || ended) return;
@@ -242,7 +251,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           {viewer.signedIn && comment.accountId !== viewer.accountId && <button type="button" aria-haspopup="dialog"
             onClick={() => openReport({ comment, streamId: streamID })}>Report comment</button>}
         </div>
-        {canDelete && !ended && <button type="button" disabled={deleting !== null} onClick={() => void removeComment(comment.id)} aria-label={`Delete comment by ${comment.accountId.slice(0, 10)} at ${new Date(comment.postedAt).toLocaleTimeString()}`}>{deleting === comment.id ? "Deleting…" : "Delete"}</button>}
+        {canDelete && viewer.signedIn && !ended && <button type="button" disabled={deleting !== null} onClick={() => void removeComment(comment.id)} aria-label={`Delete comment by ${comment.accountId.slice(0, 10)} at ${new Date(comment.postedAt).toLocaleTimeString()}`}>{deleting === comment.id ? "Deleting…" : "Delete"}</button>}
       </li>)}</ol>
     </div>
     {suspension !== null && <p role="status">Posting suspended: {suspension}</p>}

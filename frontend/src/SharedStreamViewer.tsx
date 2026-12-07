@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import CameraViewer from "./CameraViewer";
+import { pollVisible } from "./lib/polling";
 
 type Participant = { accountId: string; namespace: string | null; publishingState: "stopped" | "publishing" | "disconnected" };
 
@@ -29,8 +30,8 @@ export default function SharedStreamViewer({ streamID, ownAccountID }: {
       } finally { refreshing = false; }
     }
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    const stop = pollVisible(() => void refresh(), 2000);
+    return () => { controller.abort(); stop(); };
   }, [streamID]);
 
   return (
