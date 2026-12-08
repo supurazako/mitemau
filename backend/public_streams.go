@@ -92,7 +92,7 @@ func (s *broadcasterServer) publicStream(w http.ResponseWriter, r *http.Request)
 	}
 	// One statement keeps stream state and the visible participants in one snapshot.
 	cutoff := s.p.verification.now().Add(-publisherLease)
-	rows, err := s.p.verification.db.QueryContext(r.Context(), `SELECT s.id,s.creator_id,s.title,p.account_id,`+visiblePublishing+`
+	rows, err := s.p.verification.db.QueryContext(r.Context(), `SELECT s.id,s.creator_id,s.title,p.account_id,p.screen_active,`+visiblePublishing+`
  FROM live_streams s LEFT JOIN stream_participants p ON p.stream_id=s.id AND p.left_at IS NULL
  WHERE s.id=? AND s.state='live' ORDER BY p.joined_at,p.account_id`, cutoff, cutoff, id)
 	if err != nil {
@@ -106,14 +106,15 @@ func (s *broadcasterServer) publicStream(w http.ResponseWriter, r *http.Request)
 		var raw, creator, account []byte
 		var namespace sql.NullString
 		var publishingState sql.NullString
-		if err = rows.Scan(&raw, &creator, &item.Title, &account, &namespace, &publishingState); err != nil {
+		var screenActive bool
+		if err = rows.Scan(&raw, &creator, &item.Title, &account, &screenActive, &namespace, &publishingState); err != nil {
 			problem(w, 503, "Could not load stream")
 			return
 		}
 		item.ID = hex.EncodeToString(raw)
 		item.CreatorID = hex.EncodeToString(creator)
 		if account != nil {
-			participant := streamParticipant{AccountID: hex.EncodeToString(account), PublishingState: publishingState.String}
+			participant := streamParticipant{AccountID: hex.EncodeToString(account), PublishingState: publishingState.String, ScreenActive: screenActive}
 			if namespace.Valid {
 				participant.Namespace = &namespace.String
 			}

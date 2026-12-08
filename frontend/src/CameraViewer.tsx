@@ -76,8 +76,9 @@ function useVideoSource(
   return enabled && playing;
 }
 
-export default function CameraViewer({ initialNamespace: namespace, variant = "studio", theater = false, onToggleTheater, hlsUrl }: {
+export default function CameraViewer({ initialNamespace: namespace, screenAvailable = false, variant = "studio", theater = false, onToggleTheater, hlsUrl }: {
   initialNamespace: string;
+  screenAvailable?: boolean;
   variant?: "public" | "studio";
   theater?: boolean;
   onToggleTheater?: () => void;
@@ -121,7 +122,7 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const hlsAvailable = publicMode && HLS_FALLBACK_ENABLED && !!hlsUrl;
   const hlsActive = hlsAvailable && (fallbackTimedOut || connection === "Video disconnected");
   const cameraPlaying = useVideoSource(viewerRelay, namespace, "camera", cameraEnabled && !hlsActive, cameraCanvas, audio?.timeline, generation);
-  const screenPlaying = useVideoSource(screenRelay, namespace, "screen", screenEnabled && !hlsActive, screenCanvas, audio?.timeline, screenGeneration);
+  const screenPlaying = useVideoSource(screenRelay, namespace, "screen", screenEnabled && screenAvailable && !hlsActive, screenCanvas, audio?.timeline, screenGeneration);
 
   // Switch to HLS only after the bounded first-frame timeout; the hard relay
   // failure is handled by the derived hlsActive value above. Short stalls stay on
@@ -237,23 +238,23 @@ export default function CameraViewer({ initialNamespace: namespace, variant = "s
   const videoStatus = videoPlaying ? "Playing"
     : connection ? connection === "Video disconnected" && reconnecting ? "Video disconnected · Reconnecting…" : connection
       : cameraEnabled ? "Waiting for video"
-        : screenEnabled ? "Waiting for screen share" : "Video stopped";
+        : screenEnabled && screenAvailable ? "Waiting for screen share" : "Video stopped";
 
-  const sources: Array<{ source: VideoSource; label: string; playing: boolean; enabled: boolean; onToggle: () => void }> = [
+  const sources: Array<{ source: VideoSource; label: string; playing: boolean; enabled: boolean; available?: boolean; onToggle: () => void }> = [
     { source: "camera", label: "Camera", playing: cameraPlaying, enabled: cameraEnabled, onToggle: () => setCameraEnabled(!cameraEnabled) },
-    { source: "screen", label: "Screen share", playing: screenPlaying, enabled: screenEnabled, onToggle: toggleScreen },
+    { source: "screen", label: "Screen share", playing: screenPlaying, enabled: screenEnabled, available: screenAvailable, onToggle: toggleScreen },
   ];
 
   const sourcePanel = sourcesOpen && (
     <div className="source-panel" id={panelId} role="group" aria-label="Video sources">
-      {sources.map(({ source, label, playing, enabled, onToggle }) => (
+      {sources.map(({ source, label, playing, enabled, available, onToggle }) => (
         <div className="source-row" key={source}>
           <span className="source-name">{label}</span>
           <span className="source-state" data-state={playing ? "playing" : !connected ? "disconnected" : enabled ? "waiting" : "stopped"}>
             {bothPlaying && (main === source ? "Main video · " : "Small window · ")}
             {playing ? "Playing"
               : !connected ? "Not connected"
-                : source === "screen" ? (enabled ? "Not sharing" : "Auto-show off")
+                : source === "screen" ? (!enabled ? "Auto-show off" : available ? "Connecting" : "Not sharing")
                   : enabled ? "Waiting for video" : "Stopped"}
           </span>
           <button type="button" disabled={!connected} onClick={onToggle}>

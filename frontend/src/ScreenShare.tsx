@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { createCaptureTimeline } from "./lib/mediaTiming";
+import { setScreenActive } from "./lib/streamSources";
 import { startVideoEncoding } from "./lib/videoEncoding";
+import { screenEncoderConfig } from "./lib/videoEncoder";
 import { createVideoObjectBuilder } from "./lib/videoObjects";
 
-export default function ScreenShare({ publishing, onSendingChange, controlsTarget }: {
+export default function ScreenShare({ publishing, streamID, onSendingChange, controlsTarget }: {
   publishing: BroadcastPublication;
+  streamID: string;
   onSendingChange: (sending: boolean) => void;
   controlsTarget?: HTMLElement | null;
 }) {
@@ -47,8 +50,19 @@ export default function ScreenShare({ publishing, onSendingChange, controlsTarge
     let stream: MediaStream | undefined;
     let encoding: ReturnType<typeof startVideoEncoding> | undefined;
     let source: ReturnType<BroadcastPublication["acquire"]> | undefined;
+    let screenReported = false;
+    let reportQueue = Promise.resolve();
+    const reportScreen = (active: boolean) => {
+      reportQueue = reportQueue
+        .then(() => setScreenActive(streamID, active))
+        .catch((error) => { console.error("Could not update the screen source", error); });
+    };
     const share = {
       close() {
+        if (screenReported) {
+          screenReported = false;
+          reportScreen(false);
+        }
         console.info("[screen publish] stopped", { namespace });
         source?.stop();
         stream?.getTracks().forEach((track) => track.stop());
@@ -58,7 +72,14 @@ export default function ScreenShare({ publishing, onSendingChange, controlsTarge
     current.current = share;
 
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          width: { max: 1280 },
+          height: { max: 720 },
+          frameRate: { max: 15 },
+        },
+        audio: false,
+      });
       if (current.current !== share) {
         share.close();
         return;
@@ -84,6 +105,13 @@ export default function ScreenShare({ publishing, onSendingChange, controlsTarge
       }
       const buildObject = builder.current.build;
       const timeline = createCaptureTimeline();
+      const config = screenEncoderConfig(display.getSettings());
+      console.info("[screen publish] encoder", {
+        width: config.width,
+        height: config.height,
+        bitrate: config.bitrate,
+        framerate: config.framerate,
+      });
       encoding = startVideoEncoding(stream, (chunk, metadata) => {
         if (current.current !== share) return;
         const object = buildObject(chunk, metadata, timeline.translate(chunk.timestamp));
@@ -93,7 +121,9 @@ export default function ScreenShare({ publishing, onSendingChange, controlsTarge
             namespace, groupId: String(object.groupId), bytes: object.payload?.byteLength,
           });
         }
-      }, timeline.observe);
+      }, timeline.observe, { config, keyFrameInterval: 30 });
+      screenReported = true;
+      reportScreen(true);
       setStatus("Sharing screen");
 
       await encoding.done;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import CameraViewer from "./CameraViewer";
 import { pollVisible } from "./lib/polling";
 
-type Participant = { accountId: string; namespace: string | null; publishingState: "stopped" | "publishing" | "disconnected" };
+type Participant = { accountId: string; namespace: string | null; publishingState: "stopped" | "publishing" | "disconnected"; screenActive: boolean };
 
 export default function SharedStreamViewer({ streamID, ownAccountID }: {
   streamID: string;
@@ -43,7 +43,7 @@ export default function SharedStreamViewer({ streamID, ownAccountID }: {
           <p>{participant.accountId}{participant.accountId === ownAccountID ? " (you)" : ""}</p>
           {!participant.namespace && <p>{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not publishing"}</p>}
           {participant.namespace && participant.accountId !== ownAccountID && (
-            <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} />
+            <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} screenAvailable={participant.screenActive === true} />
           )}
         </section>
       ))}

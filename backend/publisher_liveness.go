@@ -19,7 +19,7 @@ func (s *broadcasterServer) cleanupPublishers(ctx context.Context) error {
 	if _, err := s.p.verification.db.ExecContext(ctx, `UPDATE stream_publishing_grants SET revoked_at=? WHERE revoked_at IS NULL AND last_relay_seen_at<=?`, now, cutoff); err != nil {
 		return err
 	}
-	_, err := s.p.verification.db.ExecContext(ctx, `UPDATE stream_participants SET publisher_namespace=NULL,publisher_seen_at=NULL,publishing_state='disconnected' WHERE publishing_state='publishing' AND (publisher_seen_at IS NULL OR publisher_seen_at<=?)`, cutoff)
+	_, err := s.p.verification.db.ExecContext(ctx, `UPDATE stream_participants SET publisher_namespace=NULL,publisher_seen_at=NULL,publishing_state='disconnected',screen_active=FALSE WHERE publishing_state='publishing' AND (publisher_seen_at IS NULL OR publisher_seen_at<=?)`, cutoff)
 	return err
 }
 

@@ -175,7 +175,7 @@ func (s *broadcasterServer) participation(w http.ResponseWriter, r *http.Request
 			}
 			var changed sql.Result
 			changed, err = tx.ExecContext(r.Context(), `INSERT INTO stream_participants(stream_id,account_id,joined_at,left_at) VALUES (?,?,?,NULL)
-    ON DUPLICATE KEY UPDATE joined_at=IF(left_at IS NULL,joined_at,VALUES(joined_at)),left_at=NULL`, id, actor, now)
+    ON DUPLICATE KEY UPDATE joined_at=IF(left_at IS NULL,joined_at,VALUES(joined_at)),left_at=NULL,screen_active=FALSE`, id, actor, now)
 			if err == nil {
 				var count int64
 				count, err = changed.RowsAffected()
@@ -191,7 +191,7 @@ func (s *broadcasterServer) participation(w http.ResponseWriter, r *http.Request
 			return
 		}
 		var changed sql.Result
-		changed, err = tx.ExecContext(r.Context(), "UPDATE stream_participants SET left_at=?,publisher_namespace=NULL,publisher_seen_at=NULL,publishing_state='stopped' WHERE stream_id=? AND account_id=? AND left_at IS NULL", now, id, actor)
+		changed, err = tx.ExecContext(r.Context(), "UPDATE stream_participants SET left_at=?,publisher_namespace=NULL,publisher_seen_at=NULL,publishing_state='stopped',screen_active=FALSE WHERE stream_id=? AND account_id=? AND left_at IS NULL", now, id, actor)
 		if err == nil {
 			var count int64
 			count, err = changed.RowsAffected()

@@ -184,7 +184,7 @@ export default function RelayConnection({ streamID, autoConnect = false, onDevic
         <CameraPreview key={publishing?.namespace ?? "offline"} publishing={publishing} liveStudio
           onSendingChange={setCameraSending} previewBadge={previewBadge} controlsTarget={controlsTarget} />
         {publishing
-          ? <ScreenShare key={publishing.namespace} publishing={publishing} onSendingChange={setScreenSending}
+          ? <ScreenShare key={publishing.namespace} publishing={publishing} streamID={streamID} onSendingChange={setScreenSending}
               controlsTarget={controlsTarget} />
           : controlsTarget ? createPortal(unavailableScreen, controlsTarget) : unavailableScreen}
       </div>

@@ -1,0 +1,1 @@
+ALTER TABLE stream_participants ADD COLUMN screen_active BOOLEAN NOT NULL DEFAULT FALSE;

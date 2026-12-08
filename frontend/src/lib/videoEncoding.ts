@@ -6,12 +6,18 @@ export type VideoEncodingSession = {
   stop: () => Promise<void>;
 };
 
+export type VideoEncodingOptions = {
+  config?: VideoEncoderConfig;
+  keyFrameInterval?: number;
+};
+
 export function startVideoEncoding(
   stream: MediaStream,
   onOutput: EncodedVideoChunkOutputCallback,
   onCapture: (timestamp: number) => void,
+  options: VideoEncodingOptions = {},
 ): VideoEncodingSession {
-  const encoder = createVideoEncoder(onOutput);
+  const encoder = createVideoEncoder(onOutput, options.config);
 
   let reader: ReadableStreamDefaultReader<VideoFrame>;
 
@@ -31,7 +37,7 @@ export function startVideoEncoding(
 
   const done = (async () => {
     try {
-      await encodeVideoFrames(reader, encoder, onCapture);
+      await encodeVideoFrames(reader, encoder, onCapture, options.keyFrameInterval);
       await encoder.flush();
     } finally {
       try {

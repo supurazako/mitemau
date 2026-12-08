@@ -15,7 +15,7 @@ import { useViewer } from "./lib/viewer";
 
 type PublicStream = { id: string; creatorId: string; title: string };
 type LiveListing = PublicStream & { watchAccountId: string | null };
-type Participant = { accountId: string; namespace: string | null; publishingState: "stopped" | "publishing" | "disconnected" };
+type Participant = { accountId: string; namespace: string | null; publishingState: "stopped" | "publishing" | "disconnected"; screenActive: boolean };
 type StreamDetail = { stream: PublicStream; participants: Participant[] };
 type UserStream = { accountId: string; displayId?: string; displayName?: string; stream: PublicStream | null };
 
@@ -177,7 +177,7 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
           const hls = hlsURL(stream.id, participant.accountId);
           return <section className="participant" key={participant.accountId}>
             {participant.namespace
-              ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} hlsUrl={hls ?? undefined} />
+              ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} screenAvailable={participant.screenActive === true} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} hlsUrl={hls ?? undefined} />
               : hls
                 ? <div className="stream-player public-player"><HlsFallback src={hls} onRetryMoq={() => resource.reload()} /></div>
                 : <p className="participant-status" role="status">{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not sharing"}</p>}
