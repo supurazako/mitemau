@@ -979,7 +979,7 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
   background: #101015;
   color: #f4f4f7;
 }
-.studio-sender .studio-preview video {
+.studio-preview video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1040,6 +1040,119 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 .studio-preflight .studio-camera-controls button { font-size: .875rem; }
 .studio-sender .sender-connect .studio-actions { margin-top: .375rem; }
 .studio-sender .studio-screen button + button { margin-inline-start: .25rem; }
+
+/* Fit the desktop production workspace to the viewport; long lists scroll internally. */
+@media (min-width: 54.0625rem) {
+  #root:has(.stream-studio:not(.studio-invitations):not([hidden])) {
+    block-size: 100dvh;
+    overflow: hidden;
+  }
+  body:has(.stream-studio:not(.studio-invitations):not([hidden])) .site-header {
+    padding-block: .5rem;
+  }
+  .account-studio:has(.stream-studio:not(.studio-invitations):not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-block-size: 0;
+    padding-block: .5rem .75rem;
+  }
+  .account-studio:has(.stream-studio:not(.studio-invitations):not([hidden])) > .page-heading {
+    display: none;
+  }
+  .account-studio .broadcasting-layout:has(.stream-studio:not(.studio-invitations):not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-block-size: 0;
+    align-items: stretch;
+    gap: .25rem;
+  }
+  .broadcasting-layout:has(.stream-studio:not(.studio-invitations):not([hidden])) .broadcasting-sidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex: none;
+  }
+  .broadcasting-layout:has(.stream-studio:not(.studio-invitations):not([hidden])) .broadcasting-sidebar a {
+    padding: .35rem .75rem;
+  }
+  .broadcasting-content:has(> .stream-studio:not(.studio-invitations):not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-block-size: 0;
+  }
+  .broadcasting-content > .stream-studio:not(.studio-invitations):not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-block-size: 0;
+    margin-block: 0;
+  }
+  .stream-studio:has(.studio-channel-header) > .page-heading {
+    display: none;
+  }
+  .stream-studio > .page-heading { flex: none; }
+  .stream-studio > .studio-current {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-block-size: 0;
+    margin-bottom: 0;
+    gap: .5rem;
+  }
+  .studio-current > .studio-channel-header { flex: none; padding: .5rem .75rem; }
+  .stream-studio .stream-overview-actions { gap: .35rem .6rem; }
+  .studio-prepare { margin-bottom: 0; }
+  .studio-live-layout {
+    flex: 1;
+    min-block-size: 0;
+    align-items: stretch;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .studio-live-layout:not(:has(.studio-sender)) { grid-template-rows: minmax(0, 1fr); }
+  .studio-live-side {
+    position: static;
+    display: flex;
+    min-block-size: 0;
+  }
+  .studio-live-side .live-comments {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-block-size: 0;
+  }
+  .studio-live-side .live-comments .comment-feed {
+    flex: 1 1 0;
+    block-size: auto;
+    min-block-size: 4rem;
+    max-block-size: none;
+  }
+  .studio-live-device {
+    min-block-size: 0;
+    overflow: auto;
+  }
+  .studio-live-device > .studio-sender { box-sizing: border-box; min-block-size: 100%; }
+  .studio-live-participants {
+    min-block-size: 0;
+    max-block-size: 28dvh;
+    overflow-y: auto;
+  }
+}
+@media (min-width: 54.0625rem) and (max-width: 85rem) {
+  .stream-studio .copy-link-note { display: none; }
+}
+@media (min-width: 54.0625rem) and (max-height: 52rem) {
+  .studio-live-device { gap: .5rem; }
+  .stream-studio .studio-live-device .studio-sender { padding: .375rem; gap: .25rem .5rem; }
+  .studio-live-device .studio-sender .studio-camera-controls,
+  .studio-live-device .studio-sender .sender-connect,
+  .studio-live-device .studio-sender .studio-screen { padding: .25rem .375rem; }
+  .studio-live-device .studio-sender :is(p, h3, h4) { font-size: .8125rem; margin-block: .0625rem; }
+  .studio-live-device .studio-sender :is(button, select) { font-size: .8125rem; padding: .25rem .4rem; }
+  .studio-live-device .studio-sender .studio-voice-processing { margin-block: .125rem; font-size: .8125rem; gap: .25rem; }
+  .studio-live-device .studio-sender .sender-connect .studio-actions { margin-top: .125rem; }
+}
 .studio-voice-processing {
   display: flex;
   flex-wrap: wrap;
