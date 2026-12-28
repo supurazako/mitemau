@@ -65,7 +65,8 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
   const isCreator = current && current.creatorId === current.publisherId;
   const currentDevice = device?.streamId === current?.id ? device : undefined;
   const live = current?.state === "live";
-  const canPreview = canPublish && !suspended && (!current || live);
+  const readyToStart = !!current && current.state === "ready" && !!isCreator;
+  const canPreview = canPublish && !suspended && (!current || live || readyToStart);
   const deviceNotice = currentDevice?.status === "Connected" ? currentDevice.sending ? "" : "Device connected · Start the camera to send"
     : currentDevice?.status === "Connecting" ? "Device connecting…"
     : currentDevice?.status === "Disconnecting" ? "Device disconnecting…"
@@ -140,7 +141,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
       {endNotice && <p role="status">Stream ended by staff: {endNotice}</p>}
       {error && <p role="alert">{error}</p>}
       <section className="studio-current">
-        {(access || current) && <header className={`studio-panel stream-overview studio-channel-header${live ? " studio-live-header" : ""}`}>
+        {current && <header className={`studio-panel stream-overview studio-channel-header${live ? " studio-live-header" : ""}`}>
           <div className="stream-overview-head">
             {(!mobileStudio || !canPreview) &&
               <StudioLiveStatus key={current?.id ?? "offline"} live={live} startedAt={current?.startedAt} />}
@@ -175,24 +176,32 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
               activeStreamId={live ? current?.id : undefined}
               onChanged={() => { generation.current++; }} />} />}
         </header>}
-        {canPublish && !suspended && !current && <div className="studio-setup">
-          <form className="studio-panel" onSubmit={(event) => { event.preventDefault(); void action("create"); }}>
-            <label>Stream title <input value={title} maxLength={200} required disabled={busy}
-              aria-describedby="studio-start-hint"
-              onChange={(event) => { pending.current = null; setDraftTitle(event.target.value); }} /></label>
-            <div className="studio-actions">
-              <button className="primary-action" aria-describedby="studio-start-hint"
-                disabled={busy || !canPublish || !title.trim()}>{busy ? "Starting stream…" : "Go live"}</button>
-              <p id="studio-start-hint">{busy ? "Opening the stream." : !title.trim()
-                ? "Enter a title to enable Go live."
-                : "Go live opens the channel and connects this device. Start the camera when you are ready to send media."}</p>
+        {canPublish && !suspended && (!current || readyToStart) && (
+          <section className="studio-prepare" aria-labelledby="studio-prepare-heading">
+            <header className="studio-prepare-head">
+              <h3 id="studio-prepare-heading">Prepare to go live</h3>
+              <p>{current ? "Your stream is ready. Check the camera preview, then press Start stream." : "Set a title, check the camera preview, then go live."}</p>
+            </header>
+            <div className={current ? "studio-setup studio-setup-ready" : "studio-setup"}>
+              {!current && <form className="studio-panel" onSubmit={(event) => { event.preventDefault(); void action("create"); }}>
+                <label>Stream title <input value={title} maxLength={200} required disabled={busy}
+                  aria-describedby="studio-start-hint"
+                  onChange={(event) => { pending.current = null; setDraftTitle(event.target.value); }} /></label>
+                <div className="studio-actions">
+                  <button className="primary-action" aria-describedby="studio-start-hint"
+                    disabled={busy || !canPublish || !title.trim()}>{busy ? "Starting stream…" : "Go live"}</button>
+                  <p id="studio-start-hint">{busy ? "Opening the stream." : !title.trim()
+                    ? "Enter a title to enable Go live."
+                    : "Go live opens the channel and connects this device. Start the camera when you are ready to send media."}</p>
+                </div>
+              </form>}
+              <div className="studio-panel studio-sender studio-preflight">
+                <CameraPreview publishing={null} controlsTarget={mobileStudio ? sourcesTarget : undefined}
+                  previewBadge={mobileStudio ? <StudioLiveStatus live={false} /> : undefined} />
+              </div>
             </div>
-          </form>
-          <div className="studio-panel studio-sender studio-preflight">
-            <CameraPreview publishing={null} controlsTarget={mobileStudio ? sourcesTarget : undefined}
-              previewBadge={mobileStudio ? <StudioLiveStatus live={false} /> : undefined} />
-          </div>
-        </div>}
+          </section>
+        )}
           {!suspended && current && live && <div className="studio-live-layout">
             <div className="studio-live-side">
               <LiveComments key={`comments-${current.id}`} streamID={current.id} />
@@ -210,12 +219,15 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
           </div>}
       </section>
     </section>
-    <div hidden={!invitationsPage}>
+    <section hidden={!invitationsPage} className="stream-studio studio-invitations" aria-labelledby="studio-invitations-heading">
+      <header className="page-heading">
+        <h2 id="studio-invitations-heading"><RadioTower aria-hidden="true" className="studio-icon" /> Broadcast studio</h2>
+      </header>
       {!mobileStudio && <StreamInvitations key={invitee ?? ""} invitee={invitee} canPublish={canPublish}
         hostStream={canPublish && isCreator && current?.state === "live" ? current : undefined}
         activeStreamId={current?.state === "live" ? current.id : undefined}
         onChanged={() => { generation.current++; }} />}
-    </div>
+    </section>
     </>
   );
 }

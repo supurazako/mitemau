@@ -45,6 +45,12 @@
 .stream-studio { margin-block: 2rem; }
 .studio-setup, .studio-current { display: grid; gap: 1rem; margin-bottom: 1rem; }
 .studio-setup { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.studio-prepare { display: grid; gap: .75rem; margin-bottom: 1rem; }
+.studio-prepare-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
+.studio-prepare-head h3 { margin: 0; color: var(--text-h); font-size: 1.125rem; }
+.studio-prepare-head p { margin: 0; color: var(--text); font-size: .875rem; }
+.studio-setup-ready { grid-template-columns: minmax(0, 1fr); }
+.studio-invitations { max-width: 42rem; }
 .registration .studio-setup form { margin: 0; align-content: start; justify-items: start; }
 .studio-panel, .manual-playback {
   min-width: 0;
