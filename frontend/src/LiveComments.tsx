@@ -160,7 +160,10 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
               // latest window instead of waiting forever for another comment.
               if (BigInt(channel.version) > acceptedVersion) missingUpdates++; else missingUpdates = 0;
               if (missingUpdates >= 2) connection.abort();
-            }).catch(() => connection.abort()).finally(() => { polling = false; });
+            }).catch(() => {
+              // A transient HTTP failure is retried by the next poll. Do not
+              // tear down the live comment subscription for it.
+            }).finally(() => { polling = false; });
           }, 2000);
           const objects = subscription.stream.getReader(); reader = objects;
           try {
