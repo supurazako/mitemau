@@ -155,8 +155,6 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
               note="Permanent participant page — may be offline later." />}
             {!mobileStudio && live && canPublish && <a className="studio-source-jump" href="#studio-device"
               aria-label="Device & sources">Sources</a>}
-            {!suspended && canPublish && isCreator && current.state === "ready" &&
-              <button className="primary-action" disabled={busy} onClick={() => void action("start")}>Start stream</button>}
             {(!mobileStudio || !isCreator) && <div className="studio-exit">
               {isCreator
                 ? <button className="danger-action" disabled={busy} onClick={() => {
@@ -180,25 +178,34 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
           <section className="studio-prepare" aria-labelledby="studio-prepare-heading">
             <header className="studio-prepare-head">
               <h3 id="studio-prepare-heading">Prepare to go live</h3>
-              <p>{current ? "Your stream is ready. Check the camera preview, then press Start stream." : "Set a title, check the camera preview, then go live."}</p>
             </header>
-            <div className={current ? "studio-setup studio-setup-ready" : "studio-setup"}>
-              {!current && <form className="studio-panel" onSubmit={(event) => { event.preventDefault(); void action("create"); }}>
-                <label>Stream title <input value={title} maxLength={200} required disabled={busy}
-                  aria-describedby="studio-start-hint"
-                  onChange={(event) => { pending.current = null; setDraftTitle(event.target.value); }} /></label>
-                <div className="studio-actions">
-                  <button className="primary-action" aria-describedby="studio-start-hint"
-                    disabled={busy || !canPublish || !title.trim()}>{busy ? "Starting stream…" : "Go live"}</button>
-                  <p id="studio-start-hint">{busy ? "Opening the stream." : !title.trim()
-                    ? "Enter a title to enable Go live."
-                    : "Go live opens the channel and connects this device. Start the camera when you are ready to send media."}</p>
+            <div className="studio-prepare-layout">
+              <section className="studio-panel studio-preview-check" aria-labelledby="studio-preview-check-heading">
+                <header className="studio-panel-head">
+                  <h4 id="studio-preview-check-heading">Preview check</h4>
+                </header>
+                <div className="studio-preflight">
+                  <CameraPreview publishing={null} controlsTarget={mobileStudio ? sourcesTarget : undefined}
+                    previewBadge={mobileStudio ? <StudioLiveStatus live={false} /> : undefined} />
                 </div>
-              </form>}
-              <div className="studio-panel studio-sender studio-preflight">
-                <CameraPreview publishing={null} controlsTarget={mobileStudio ? sourcesTarget : undefined}
-                  previewBadge={mobileStudio ? <StudioLiveStatus live={false} /> : undefined} />
-              </div>
+              </section>
+              <section className="studio-panel studio-go-live" aria-labelledby="studio-go-live-heading">
+                <header className="studio-panel-head">
+                  <h4 id="studio-go-live-heading">Go live</h4>
+                </header>
+                {!current ? (
+                  <form onSubmit={(event) => { event.preventDefault(); void action("create"); }}>
+                    <label>Stream title <input value={title} maxLength={200} required disabled={busy}
+                      onChange={(event) => { pending.current = null; setDraftTitle(event.target.value); }} /></label>
+                    <div className="studio-actions">
+                      <button className="primary-action"
+                        disabled={busy || !canPublish || !title.trim()}>{busy ? "Starting stream…" : "Go live"}</button>
+                    </div>
+                  </form>
+                ) : (
+                  <button className="primary-action" disabled={busy} onClick={() => void action("start")}>Start stream</button>
+                )}
+              </section>
             </div>
           </section>
         )}
