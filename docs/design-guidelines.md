@@ -14,7 +14,7 @@ This document describes the implemented UI. Update it together with UI changes i
 | Color | One accent for links and primary actions. Semantic colors (Live, errors) always pair with text or an icon. Meet WCAG AA contrast, including white controls on the player and the dark chat pane. |
 | Actions | A filled button for the main action in a section, quieter buttons for secondary actions, and text labels for anything that changes media, money, or stream state. Use a familiar icon alone only with an accessible name. |
 
-Keep navigation short: `Live streams`, `Broadcasting`, and `Account`. On watch pages the Broadcasting and Account links carry small Lucide icons (decorative, `aria-hidden`); the studio adds a `Home` link back to discovery. Mark the current page. Keep keyboard focus visible, preserve reading order, and keep focus stable when data refreshes. Stack panels at narrow widths instead of clipping or shrinking controls.
+Keep navigation short: `Live streams`, `Broadcasting`, and `Account`. Staff accounts also see a `Staff` tab; staff-only moderation and approval tools live there rather than inside Broadcasting. On watch pages the Broadcasting, Account, and Staff links carry small Lucide icons (decorative, `aria-hidden`); the studio adds a `Home` link back to discovery. Mark the current page. Keep keyboard focus visible, preserve reading order, and keep focus stable when data refreshes. Stack panels at narrow widths instead of clipping or shrinking controls.
 
 ## Live list
 
@@ -115,6 +115,7 @@ Render an action only when the current viewer can perform it. Do not show permis
 - Broadcasters without approval see their application status instead of stream setup.
 - Suspended accounts see the restriction reason instead of a disabled composer or sender.
 - Viewers see delete and staff controls only when the server grants them.
+- Non-staff accounts do not see the Staff tab; opening `/staff` directly shows a staff-access message and never calls staff endpoints.
 - Public pages show invitation shortcuts only to approved broadcasters, and never for their own page.
 
 State-gated controls, such as Connect before a live stream or Go live before a title, may remain visible when the reason and next action are clear. Hiding a control is not authorization; every action is still checked by the server.

@@ -6,6 +6,7 @@ import BackupPasskey from "./BackupPasskey";
 import AccountRecovery from "./AccountRecovery";
 import ReplaceRecoveryCodes, { RecoveryCodesDisplay } from "./RecoveryCodes";
 import StreamManager from "./StreamManager";
+import StaffPage from "./StaffPage";
 import { PasswordReset, PasswordSettings, PasswordSignIn, PasswordSignUp } from "./PasswordAuth";
 import type { AccountAuth } from "./PasswordAuth";
 import { useCallback, useEffect, useState } from "react";
@@ -21,13 +22,14 @@ type Verification = {
   retryAfterSeconds?: number;
 };
 
-const headings = { "/account": "Account", "/broadcasting": "Broadcasting", "/broadcasting/invitations": "Broadcasting", "/sign-in": "Sign in", "/sign-up": "Create an account", "/recover-account": "Recover account", "/reset-password": "Reset password" };
+const headings = { "/account": "Account", "/broadcasting": "Broadcasting", "/broadcasting/invitations": "Broadcasting", "/staff": "Staff", "/sign-in": "Sign in", "/sign-up": "Create an account", "/recover-account": "Recover account", "/reset-password": "Reset password" };
 
 function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?: string }) {
   const viewer = useViewer();
   const invitationsPage = page === "/broadcasting/invitations";
   const broadcastingPage = page === "/broadcasting" || invitationsPage;
-  const accountPage = page === "/account" || broadcastingPage;
+  const staffPage = page === "/staff";
+  const accountPage = page === "/account" || broadcastingPage || staffPage;
   const [account, setAccount] = useState<AccountSession>({ signedIn: false });
   const [authInfo, setAuthInfo] = useState<AccountAuth>();
   const [issuedCodes, setIssuedCodes] = useState<{
@@ -175,10 +177,10 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
   const next = new URLSearchParams(window.location.search).get("next") ?? "";
   const watchRoute = /^\/(?:[a-f0-9]{64}|users\/[a-z0-9][a-z0-9_-]{2,23})$/i;
   const returnPath = /^\/broadcasting(?:\/invitations(?:\/(?:[a-f0-9]{64}|@[a-z0-9][a-z0-9_-]{2,23}))?)?$/i.test(next)
-    ? next : next === "broadcasting" ? "/broadcasting" : watchRoute.test(next) ? next : "/account";
+    ? next : next === "broadcasting" ? "/broadcasting" : /^\/staff$/i.test(next) ? "/staff" : watchRoute.test(next) ? next : "/account";
   const protectedPath = invitee ? `/broadcasting/invitations/${invitee}` : page;
   const redirectTo = sessionKnown && signedIn !== accountPage
-    ? signedIn ? returnPath : broadcastingPage ? `/sign-in?next=${encodeURIComponent(protectedPath)}` : "/sign-in"
+    ? signedIn ? returnPath : broadcastingPage || staffPage ? `/sign-in?next=${encodeURIComponent(protectedPath)}` : "/sign-in"
     : null;
   useEffect(() => {
     if (!redirectTo) return;
@@ -420,7 +422,7 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
   }
 
   return (
-    <main className={`registration${!accountPage ? " auth-page" : ""}${broadcastingPage && signedIn ? " account-studio" : ""}`}>
+    <main className={`registration${!accountPage ? " auth-page" : ""}${broadcastingPage && signedIn ? " account-studio" : ""}${staffPage && signedIn ? " staff-page-main" : ""}`}>
       <header className="page-heading">
         <h1>{headings[page]}</h1>
         {error && !(page === "/account" && signedIn) && <p role="alert">{error}</p>}
@@ -438,15 +440,20 @@ function AccountPage({ page, invitee }: { page: keyof typeof headings; invitee?:
           </div>
         </div>
       )}
+      {staffPage && signedIn && (
+        !viewer.ready ? <p role="status">Loading staff tools…</p>
+          : viewer.staff ? <StaffPage />
+            : <p role="status">Staff access required.</p>
+      )}
       {loading || redirectTo ? (
         <p role="status">Loading…</p>
       ) : (
         <>
           {signedIn ? (
-            <section hidden={broadcastingPage} className="account-details" aria-label="Signed-in account">
+            <section hidden={broadcastingPage || staffPage} className="account-details" aria-label="Signed-in account">
               <h2>Signed in</h2>
               <p>You are signed in as {accountIdentifier}.</p>
-              {!broadcastingPage && <AccountProfile key={accountIdentifier} />}
+              {!broadcastingPage && !staffPage && <AccountProfile key={accountIdentifier} />}
               <PasswordSettings auth={authInfo} onUpdated={() => void reloadAuth()} />
               <RecoveryCodesDisplay
                 codes={

@@ -1,17 +1,10 @@
-import { BroadcastPermissionLookup } from "./BroadcastPermissionControl";
-import { ForceStreamEndLookup } from "./ForceStreamEnd";
-import { CommentPermissionLookup } from "./CommentPermissionControl";
-import StaffReports from "./StaffReports";
-import ModerationActivity from "./ModerationActivity";
 import { notifySessionChange } from "./useSessionActivity";
 import { useEffect, useRef, useState } from "react";
 
-type Access = { status: "not_applied" | "pending" | "approved" | "suspended"; staff: boolean; accountId: string; reason?: string | null };
-type Application = { accountId: string; email: string };
+type Access = { status: "not_applied" | "pending" | "approved" | "suspended"; reason?: string | null };
 
 export default function BroadcasterApplication() {
   const [access, setAccess] = useState<Access | null>(null);
-  const [applications, setApplications] = useState<Application[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const running = useRef(false);
@@ -24,12 +17,6 @@ export default function BroadcasterApplication() {
     const next: Access = await response.json();
     if (signal?.aborted || version !== generation.current) return;
     setAccess(next);
-    if (next.staff) {
-      const list = await fetch("/api/staff/broadcasters", { signal });
-      if (!list.ok) throw new Error("Could not load applications.");
-      const pending: Application[] = await list.json();
-      if (!signal?.aborted && version === generation.current) setApplications(pending);
-    }
   }
 
   useEffect(() => {
@@ -79,7 +66,7 @@ export default function BroadcasterApplication() {
   }
 
   const showPermission = access?.status !== "approved";
-  if (!showPermission && !access?.staff && !error) return null;
+  if (!showPermission && !error) return null;
 
   return (
     <section>
@@ -95,21 +82,6 @@ export default function BroadcasterApplication() {
       )}
       {access?.status === "pending" && <p role="status">Application pending approval</p>}
       {access?.status === "suspended" && <p role="status">Broadcasting suspended: {access.reason}</p>}
-      {access?.staff && (
-        <section>
-          <h3>Pending applications</h3>
-          {applications.length === 0 && <p>No pending applications.</p>}
-          <ul>{applications.map((application) => (
-            <li key={application.accountId}>
-              {application.email}{" "}
-              <button disabled={busy} onClick={() => void perform(
-                `/api/staff/broadcasters/${application.accountId}/approve`,
-              )}>Approve</button>
-            </li>
-          ))}</ul>
-        </section>
-      )}
-      {access?.staff && <><StaffReports /><CommentPermissionLookup /><BroadcastPermissionLookup /><ForceStreamEndLookup /><ModerationActivity /></>}
     </section>
   );
 }
