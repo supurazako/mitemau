@@ -350,7 +350,6 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           pending.current = null;
           commentDrafts.write(streamID, event.target.value);
         }} required /></label>
-      <p>{characters} / 500{variant === "public" && " · Latest 50 comments · One post per two seconds across all streams"}</p>
       {permission === "signed-out"
         ? <div className="comment-sign-in">
           <p>Sign in to post. Your draft stays in this tab and is not sent yet.</p>

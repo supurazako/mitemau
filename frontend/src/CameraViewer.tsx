@@ -1,5 +1,5 @@
 import { FullTrackName } from "moqtail";
-import { Layers, Maximize, Minimize, RectangleHorizontal, RotateCw, Volume2, VolumeX } from "lucide-react";
+import { Layers, Maximize, Minimize, PanelRightOpen, RectangleHorizontal, RotateCw, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import IconButton from "./IconButton";
@@ -76,13 +76,15 @@ function useVideoSource(
   return enabled && playing;
 }
 
-export default function CameraViewer({ initialNamespace: namespace, screenAvailable = false, variant = "studio", theater = false, onToggleTheater, hlsUrl }: {
+export default function CameraViewer({ initialNamespace: namespace, screenAvailable = false, variant = "studio", theater = false, onToggleTheater, hlsUrl, chatCollapsed = false, onShowChat }: {
   initialNamespace: string;
   screenAvailable?: boolean;
   variant?: "public" | "studio";
   theater?: boolean;
   onToggleTheater?: () => void;
   hlsUrl?: string;
+  chatCollapsed?: boolean;
+  onShowChat?: () => void;
 }) {
   const publicMode = variant === "public";
   const { relay: viewerRelay, status, generation } = useViewerRelay();
@@ -305,6 +307,8 @@ export default function CameraViewer({ initialNamespace: namespace, screenAvaila
                 icon={<RotateCw aria-hidden="true" />} />}
             </div>
             <div className="control-cluster control-right">
+              {chatCollapsed && onShowChat && <IconButton label="Show chat" text="Chat" onClick={onShowChat}
+                icon={<PanelRightOpen aria-hidden="true" />} />}
               <IconButton label="Video sources" text="Video sources" expanded={sourcesOpen} controls={panelId} haspopup
                 onClick={() => setSourcesOpen((open) => !open)}
                 icon={<Layers aria-hidden="true" />} />

@@ -177,12 +177,14 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
           const hls = hlsURL(stream.id, participant.accountId);
           return <section className="participant" key={participant.accountId}>
             {participant.namespace
-              ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} screenAvailable={participant.screenActive === true} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} hlsUrl={hls ?? undefined} />
+              ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} screenAvailable={participant.screenActive === true} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} hlsUrl={hls ?? undefined} chatCollapsed={!chatOpen} onShowChat={() => setChatOpen(true)} />
               : hls
                 ? <div className="stream-player public-player"><HlsFallback src={hls} onRetryMoq={() => resource.reload()} /></div>
                 : <p className="participant-status" role="status">{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not sharing"}</p>}
           </section>;
         })}
+        {!chatOpen && <IconButton label="Show chat" text="Show chat" className="chat-reopen"
+          onClick={() => setChatOpen(true)} icon={<PanelRightOpen aria-hidden="true" />} />}
         <header className="stream-info">
           <div className="stream-heading">
             {!resource.unavailable && <span className="live-badge">Live</span>}
@@ -203,8 +205,6 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
           </details>
           <ReportUser targetId={accountID} streamId={stream.id} streamTitle={stream.title} />
         </header>
-        {!chatOpen && <IconButton label="Show chat" text="Chat" className="chat-reopen"
-          onClick={() => setChatOpen(true)} icon={<PanelRightOpen aria-hidden="true" />} />}
       </div>
       <LiveComments streamID={stream.id} variant="public" onCollapse={() => setChatOpen(false)} />
     </div>}
