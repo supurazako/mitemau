@@ -2,7 +2,7 @@ import { LOCProperties, Timestamp, VideoConfig, VideoFrameMarking } from "moqtai
 import type { MoqtObject } from "moqtail";
 import type { PlaybackTimeline } from "./mediaTiming";
 import { createVideoPlaybackClock } from "./mediaTiming";
-import { CAMERA_VIDEO_CODEC } from "./videoEncoder";
+import { VIDEO_CODEC } from "./videoEncoder";
 
 export function createCameraDecoder(
   canvas: HTMLCanvasElement,
@@ -11,7 +11,7 @@ export function createCameraDecoder(
   onError: (error: DOMException) => void,
   onFirstFrameDecoded?: () => void,
 ) {
-  const drawingContext = canvas.getContext("2d");
+  const drawingContext = canvas.getContext("2d", { alpha: false });
   if (!drawingContext) throw new Error("Could not initialize the canvas");
 
   const context = drawingContext;
@@ -78,7 +78,7 @@ export function createCameraDecoder(
         const config = properties.find((property) => property instanceof VideoConfig);
         if (!config) return;
         decoder.configure({
-          codec: CAMERA_VIDEO_CODEC,
+          codec: VIDEO_CODEC,
           description: new Uint8Array(config.config),
           optimizeForLatency: true,
         });

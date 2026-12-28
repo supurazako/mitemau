@@ -25,7 +25,7 @@ export function startAudioEncoding(
         },
       });
       const activeEncoder = encoder;
-      activeEncoder.configure({ ...MICROPHONE_CODEC, bitrate: 32000 });
+      activeEncoder.configure({ ...MICROPHONE_CODEC, bitrate: 48000 });
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;

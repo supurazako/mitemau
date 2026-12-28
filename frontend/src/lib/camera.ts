@@ -1,3 +1,6 @@
+import { requestedVideoPreset } from "./videoEncoder";
+import type { VideoQuality } from "./videoEncoder";
+
 export type NoiseSuppressionMode = "off" | "browser" | "rnnoise";
 
 export type MicrophoneProcessing = {
@@ -26,9 +29,22 @@ export function microphoneConstraints(mode: NoiseSuppressionMode): MediaTrackCon
   };
 }
 
-export async function startCamera(withMicrophone = false, mode: NoiseSuppressionMode = "browser"): Promise<MediaStream> {
+export function cameraVideoConstraints(quality: VideoQuality = "auto"): MediaTrackConstraints {
+  const preset = requestedVideoPreset(quality);
+  return {
+    width: { ideal: preset.width },
+    height: { ideal: preset.height },
+    frameRate: { ideal: preset.frameRate },
+  };
+}
+
+export async function startCamera(
+  withMicrophone = false,
+  mode: NoiseSuppressionMode = "browser",
+  quality: VideoQuality = "auto",
+): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia({
-    video: true,
+    video: cameraVideoConstraints(quality),
     audio: withMicrophone ? microphoneConstraints(mode) : false,
   });
 }

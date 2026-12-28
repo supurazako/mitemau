@@ -6,7 +6,7 @@ import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { createCaptureTimeline } from "./lib/mediaTiming";
 import { setScreenActive } from "./lib/streamSources";
 import { startVideoEncoding } from "./lib/videoEncoding";
-import { screenEncoderConfig } from "./lib/videoEncoder";
+import { screenEncoderConfig, supportedVideoEncoderConfig } from "./lib/videoEncoder";
 import { createVideoObjectBuilder } from "./lib/videoObjects";
 
 export default function ScreenShare({ publishing, streamID, onSendingChange, controlsTarget }: {
@@ -74,9 +74,9 @@ export default function ScreenShare({ publishing, streamID, onSendingChange, con
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
-          width: { max: 1280 },
-          height: { max: 720 },
-          frameRate: { max: 15 },
+          width: { max: 1920 },
+          height: { max: 1080 },
+          frameRate: { max: 30 },
         },
         audio: false,
       });
@@ -105,7 +105,8 @@ export default function ScreenShare({ publishing, streamID, onSendingChange, con
       }
       const buildObject = builder.current.build;
       const timeline = createCaptureTimeline();
-      const config = screenEncoderConfig(display.getSettings());
+      const config = await supportedVideoEncoderConfig(screenEncoderConfig(display.getSettings()));
+      if (current.current !== share) return;
       console.info("[screen publish] encoder", {
         width: config.width,
         height: config.height,
@@ -121,7 +122,7 @@ export default function ScreenShare({ publishing, streamID, onSendingChange, con
             namespace, groupId: String(object.groupId), bytes: object.payload?.byteLength,
           });
         }
-      }, timeline.observe, { config, keyFrameInterval: 30 });
+      }, timeline.observe, { config, keyFrameInterval: 60 });
       screenReported = true;
       reportScreen(true);
       setStatus("Sharing screen");

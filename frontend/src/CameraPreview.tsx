@@ -8,6 +8,8 @@ import type { PreparedRnnoise, RnnoiseTrack } from "./lib/rnnoise";
 import { microphoneConstraints, startCamera, stopCamera } from "./lib/camera";
 import type { NoiseSuppressionMode } from "./lib/camera";
 import { startVideoEncoding } from "./lib/videoEncoding";
+import { cameraEncoderConfig, supportedVideoEncoderConfig, VIDEO_PRESETS } from "./lib/videoEncoder";
+import type { VideoQuality } from "./lib/videoEncoder";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { startAudioEncoding } from "./lib/audioEncoding";
 import { createAudioObjectBuilder } from "./lib/audioObjects";
@@ -39,6 +41,20 @@ function readNoiseMode(): NoiseSuppressionMode {
   return "rnnoise";
 }
 
+const VIDEO_QUALITY_KEY = "mitemau.videoQuality";
+
+function readVideoQuality(): VideoQuality {
+  try {
+    const stored = localStorage.getItem(VIDEO_QUALITY_KEY);
+    if (stored === "auto" || stored === "fhd60" || stored === "fhd30" || stored === "hd60" || stored === "hd30") {
+      return stored;
+    }
+  } catch {
+    // Private browsing may reject storage; use Auto for this session.
+  }
+  return "auto";
+}
+
 export default function CameraPreview({ publishing, liveStudio = false, onSendingChange, previewBadge, controlsTarget }: {
   publishing: BroadcastPublication | null;
   liveStudio?: boolean;
@@ -53,6 +69,9 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
   const [error, setError] = useState("");
   const [appliedNoiseMode, setAppliedNoiseMode] = useState<NoiseSuppressionMode | null>(null);
   const [noiseMode, setNoiseMode] = useState<NoiseSuppressionMode>(readNoiseMode);
+  const [appliedVideoQuality, setAppliedVideoQuality] = useState<VideoQuality | null>(null);
+  const [videoQuality, setVideoQuality] = useState<VideoQuality>(readVideoQuality);
+  const [videoInfo, setVideoInfo] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
 
@@ -71,6 +90,8 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     const capture = current.current;
     current.current = null;
     setAppliedNoiseMode(null);
+    setAppliedVideoQuality(null);
+    setVideoInfo("");
     capture?.close();
     if (videoRef.current) videoRef.current.srcObject = null;
     setStatus("Stopped");
@@ -108,12 +129,16 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     setError("");
 
     try {
-      stream = await startCamera(publishing !== null, noiseMode);
+      stream = await startCamera(publishing !== null, noiseMode, videoQuality);
       if (current.current !== capture) {
         void prepared?.context.close().catch(() => {});
         stopCamera(stream);
         return;
       }
+      const videoTrack = stream.getVideoTracks()[0];
+      const videoConfig = await supportedVideoEncoderConfig(cameraEncoderConfig(videoTrack?.getSettings() ?? {}, videoQuality));
+      if (current.current !== capture) return;
+      setVideoInfo(`${videoConfig.width}×${videoConfig.height} @ ${videoConfig.framerate}fps · ${((videoConfig.bitrate ?? 0) / 1_000_000).toFixed(1)} Mbps target`);
       if (videoRef.current) videoRef.current.srcObject = stream;
       for (const track of stream.getTracks()) {
         track.addEventListener("ended", () => {
@@ -160,11 +185,12 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
         if (current.current !== capture) return;
 
         const videoTime = createCaptureTimeline();
+        const keyFrameInterval = Math.max(30, Math.round((videoConfig.framerate ?? 30) * 2));
         video = startVideoEncoding(stream, (chunk, metadata) => {
           if (current.current !== capture) return;
           const object = tracks.videoObject(chunk, metadata, videoTime.translate(chunk.timestamp));
           if (object) publishing.write(object);
-        }, videoTime.observe);
+        }, videoTime.observe, { config: videoConfig, keyFrameInterval });
 
         const audioTime = createCaptureTimeline();
         audio = startAudioEncoding(audioTrack, (chunk) => {
@@ -182,6 +208,7 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
         });
       }
       setAppliedNoiseMode(appliedMode);
+      setAppliedVideoQuality(videoQuality);
       setStatus("Running");
     } catch (cause) {
       if (current.current !== capture) return;
@@ -202,6 +229,15 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
     }
   }
 
+  function changeVideoQuality(quality: VideoQuality) {
+    setVideoQuality(quality);
+    try {
+      localStorage.setItem(VIDEO_QUALITY_KEY, quality);
+    } catch {
+      // Private browsing may reject storage; the choice still applies to this session.
+    }
+  }
+
   const controls = (
     <div className="studio-camera-controls">
       <h4><Video aria-hidden="true" className="studio-icon" />Camera &amp; microphone</h4>
@@ -211,6 +247,19 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
       {status === "Running" && publishing && <p role="status">Sending camera and microphone</p>}
       {status === "Running" && !publishing && <p className="preview-only" role="status">Local preview only — not sent to the stream</p>}
       {!publishing && status !== "Running" && <p className="preview-only">Camera check only. Nothing is sent to viewers.</p>}
+      <label className="studio-voice-processing"
+        title="Camera quality and target bitrate. The camera uses the closest mode it supports; the actual resolution, frame rate, and bitrate are shown after starting.">
+        <span>Camera quality</span>
+        <select value={videoQuality}
+          onChange={(event) => changeVideoQuality(event.target.value as VideoQuality)}>
+          <option value="auto">Auto (best)</option>
+          {Object.entries(VIDEO_PRESETS).map(([value, preset]) => (
+            <option key={value} value={value}>
+              {preset.label} · {(preset.bitrate / 1_000_000).toFixed(1)} Mbps
+            </option>
+          ))}
+        </select>
+      </label>
       {publishing && <label className="studio-voice-processing"
         title="Noise suppression for speech. Browser uses the WebRTC processor; RNNoise is stronger and runs a local WebAssembly model. Echo cancellation and automatic gain stay on.">
         <span>Noise suppression</span>
@@ -221,8 +270,9 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
           <option value="rnnoise">RNNoise (strong)</option>
         </select>
       </label>}
-      {status === "Running" && publishing && appliedNoiseMode !== noiseMode
-        && <p className="preview-only" role="status">Restart the microphone to apply this change.</p>}
+      {status === "Running" && videoInfo && <p className="preview-only" role="status">{videoInfo}</p>}
+      {status === "Running" && (appliedVideoQuality !== videoQuality || (publishing && appliedNoiseMode !== noiseMode))
+        && <p className="preview-only" role="status">Restart the camera{publishing ? " and microphone" : ""} to apply this change.</p>}
       <div className="studio-actions">
         {status === "Stopped" && <button className={publishing ? "primary-action" : undefined} type="button" onClick={() => void start()}>
           {publishing ? "Start camera and microphone" : "Preview camera"}
