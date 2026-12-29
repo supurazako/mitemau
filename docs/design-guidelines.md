@@ -14,7 +14,7 @@ This document describes the implemented UI. Update it together with UI changes i
 | Color | One accent for links and primary actions. Semantic colors (Live, errors) always pair with text or an icon. Meet WCAG AA contrast, including white controls on the player and the dark chat pane. |
 | Actions | A filled button for the main action in a section, quieter buttons for secondary actions, and text labels for anything that changes media, money, or stream state. Use a familiar icon alone only with an accessible name. |
 
-Keep navigation short: `Live streams`, `Broadcasting`, and `Account`. Staff accounts also see a `Staff` tab; staff-only moderation and approval tools live there rather than inside Broadcasting. On watch pages the Broadcasting, Account, and Staff links carry small Lucide icons (decorative, `aria-hidden`); the studio adds a `Home` link back to discovery. Mark the current page. Keep keyboard focus visible, preserve reading order, and keep focus stable when data refreshes. Stack panels at narrow widths instead of clipping or shrinking controls.
+Keep navigation short: `Live streams`, `Broadcasting`, and `Account`. Staff accounts also see a `Staff` tab; staff-only moderation and approval tools live there rather than inside Broadcasting. Every primary navigation link carries a small decorative Lucide icon (`aria-hidden`) on every page; the studio adds a `Home` link back to discovery. Mark the current page. Keep keyboard focus visible, preserve reading order, and keep focus stable when data refreshes. Stack panels at narrow widths instead of clipping or shrinking controls.
 
 ## Live list
 

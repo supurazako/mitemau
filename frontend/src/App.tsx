@@ -1,7 +1,7 @@
 import ReportComposer from "./ReportComposer";
 import "./App.css";
 import AccountPage from "./AccountPage";
-import { RadioTower, Shield, UserRound } from "lucide-react";
+import { RadioTower, Shield, Tv, UserRound } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { AppLink } from "./AppLink";
 import { useViewer } from "./lib/viewer";
@@ -13,11 +13,11 @@ function subscribeToPath(onChange: () => void) {
   return () => window.removeEventListener("popstate", onChange);
 }
 
-function StaffNavLink({ path, showIcon }: { path: string; showIcon: boolean }) {
+function StaffNavLink({ path }: { path: string }) {
   const viewer = useViewer();
   if (!viewer.staff) return null;
   return <AppLink href="/staff" aria-current={path === "/staff" ? "page" : undefined}>
-    {showIcon && <Shield aria-hidden="true" className="nav-icon" />}Staff
+    <Shield aria-hidden="true" className="nav-icon" />Staff
   </AppLink>;
 }
 
@@ -41,14 +41,16 @@ export default function App() {
       <AppLink href="/" className="site-name">Mitemau</AppLink>
       {broadcasting && !invitations && <AppLink href="/" className="studio-home-link">Home</AppLink>}
       <nav aria-label="Main navigation">
-        <AppLink href="/" aria-current={path === "/" ? "page" : undefined}>Live streams</AppLink>
+        <AppLink href="/" aria-current={path === "/" ? "page" : undefined}>
+          <Tv aria-hidden="true" className="nav-icon" />Live streams
+        </AppLink>
         <AppLink href="/broadcasting" aria-current={broadcasting && !invitations ? "page" : undefined}>
-          {user && <RadioTower aria-hidden="true" className="nav-icon" />}Broadcasting
+          <RadioTower aria-hidden="true" className="nav-icon" />Broadcasting
         </AppLink>
         <AppLink href="/account" aria-current={path === "/account" ? "page" : undefined}>
-          {user && <UserRound aria-hidden="true" className="nav-icon" />}Account
+          <UserRound aria-hidden="true" className="nav-icon" />Account
         </AppLink>
-        <StaffNavLink path={path} showIcon={!!user} />
+        <StaffNavLink path={path} />
       </nav>
     </header>
     <ReportComposer key={accountPage ? "/account" : path}>{page}</ReportComposer>
