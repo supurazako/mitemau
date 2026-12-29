@@ -173,7 +173,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
             <div className="studio-prepare-layout">
               <section className="studio-panel studio-preview-check" aria-labelledby="studio-preview-check-heading">
                 <header className="studio-panel-head">
-                  <h4 id="studio-preview-check-heading">Preview check</h4>
+                  <h4 id="studio-preview-check-heading">Preview</h4>
                 </header>
                 <div className="studio-preflight">
                   <CameraPreview publishing={null} controlsTarget={mobileStudio ? sourcesTarget : undefined}

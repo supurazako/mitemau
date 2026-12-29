@@ -70,16 +70,16 @@ export default function ScreenSharePreview() {
   return (
     <section className="studio-panel studio-screen-preview" aria-labelledby={headingId}>
       <header className="studio-panel-head">
-        <h4 id={headingId}><MonitorUp aria-hidden="true" className="studio-icon" />Screen preview</h4>
+        <h4 id={headingId}><MonitorUp aria-hidden="true" className="studio-icon" />Screen share</h4>
       </header>
       <div className="studio-preview">
-        <video hidden={!previewing} ref={videoRef} aria-label="Local screen preview" autoPlay muted playsInline />
-        {!previewing && <p>{status === "choosing" ? "Choosing a screen…" : "Screen preview off"}</p>}
+        <video hidden={!previewing} ref={videoRef} aria-label="Local screen share preview" autoPlay muted playsInline />
+        {!previewing && <p>{status === "choosing" ? "Choosing a screen…" : "Screen share off"}</p>}
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="studio-actions">
         {previewing
-          ? <button type="button" onClick={stop}>Stop screen preview</button>
+          ? <button type="button" onClick={stop}>Stop preview</button>
           : <button type="button" disabled={status === "choosing"} onClick={() => void start()}>
               {status === "choosing" ? "Choosing a screen…" : "Preview screen"}
             </button>}
