@@ -42,7 +42,7 @@ Mitemau                         Live streams · Broadcasting · Account
 │                                           ││ Messages …           │
 │ [Mute][───]     [Sources][Theater][Full]  ││                      │
 └───────────────────────────────────────────┘│ Latest 50 · …        │
-• Live  Work and chat              [Share]   │ Chat…  [Send chat]   │
+• Live  Work and chat              [Share]   │ Chat…  [Chat]   │
 @streamer                                    └──────────────────────┘
 Details · Participant … · Sharing
 ```
@@ -58,7 +58,7 @@ Details · Participant … · Sharing
 - Use native `<button>` elements with an accessible name, a decorative icon (`aria-hidden`), and a visible label on hover/keyboard focus. Icons alone are fine for familiar controls; `Video sources` keeps its short text label.
 - Keep touch targets at least 36 px. Use `aria-pressed` for toggles and `aria-expanded`/`aria-controls` for disclosure controls.
 - State must not rely on color alone: the speaker glyph changes with mute, the theater glyph fills while active, and full screen swaps corner-in/corner-out glyphs. Pressed styling may reinforce the glyph.
-- Use Lucide only where already imported; do not add icon fonts or a second icon set. Keep names familiar: speaker for audio, wide screen for theater, corner marks for full screen, pane glyphs for chat, rotate for reconnect. The share control uses a share icon; chat sending uses a plain text `Send chat` button without a paper-plane icon.
+- Use Lucide only where already imported; do not add icon fonts or a second icon set. Keep names familiar: speaker for audio, wide screen for theater, corner marks for full screen, pane glyphs for chat, rotate for reconnect. The share control uses a share icon; chat sending uses a plain text `Chat` button without a paper-plane icon.
 
 ### Video sources panel
 
@@ -74,7 +74,7 @@ An independent panel below the video, opened from `Video sources`. It never cove
 - Signed-out visitors can watch and read chat; posting shows a sign-in prompt. Video plays automatically; audio starts on the explicit `Enable sound` gesture when the browser blocks autoplay.
 - Keep the broadcast state (`Live` / `Offline`) separate from the viewer connection state (`Connecting to video`, `Video disconnected` + `Reconnect`). Never present a disconnected player as a live stream starting.
 - Chat messages render as `name: body`; the name is a disclosure for timestamp, profile, and `Report chat`. Fall back to a shortened account ID when no display name is available.
-- Chat sending uses the `Chat` field label and the `Send chat` button consistently in studio and viewer panes, keeps Enter as a newline, disables on empty/over-limit/posting, and keeps the draft when a send fails.
+- Chat sending uses the `Chat` field label and the `Chat` button consistently in studio and viewer panes, keeps Enter as a newline, disables on empty/over-limit/posting, and keeps the draft when a send fails.
 
 ## Studio
 

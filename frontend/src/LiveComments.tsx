@@ -357,12 +357,12 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
         }} required /></label>
       {permission === "signed-out"
         ? <div className="comment-sign-in">
-          <p>Sign in to send a chat. Your draft stays in this tab and is not sent yet.</p>
-          <AppLink href={`/sign-in?next=${encodeURIComponent(window.location.pathname)}`}>Sign in to send a chat</AppLink>
+          <p>Sign in to chat. Your draft stays in this tab and is not sent yet.</p>
+          <AppLink href={`/sign-in?next=${encodeURIComponent(window.location.pathname)}`}>Sign in to chat</AppLink>
         </div>
         : permission === "loading"
           ? <p role="status">Checking chat permissions…</p>
-          : <button className="primary-action" disabled={posting || characters === 0 || characters > 500}>Send chat</button>}
+          : <button className="primary-action" disabled={posting || characters === 0 || characters > 500}>Chat</button>}
     </form>}
     {deleteStatus && <p role="status">{deleteStatus}</p>}
     {postStatus && <p role="status">{postStatus}</p>}
