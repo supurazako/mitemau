@@ -329,12 +329,14 @@ export default function CameraPreview({ publishing, liveStudio = false, previewB
     }
   }
 
-  const cameraStatusText = cameraStatus === "Stopped" ? "Off"
-    : cameraStatus === "Starting" ? "Starting…"
-      : publishing ? "Sending" : "Previewing (not sent)";
-  const microphoneStatusText = microphoneStatus === "Stopped" ? "Off"
-    : microphoneStatus === "Starting" ? "Starting…"
-      : publishing ? "Sending" : "Checking (not sent)";
+  const cameraStatusText = cameraRunning && appliedVideoQuality !== videoQuality ? "Restart camera"
+    : cameraStatus === "Stopped" ? "Off"
+      : cameraStatus === "Starting" ? "Starting…"
+        : publishing ? "Sending" : "Previewing";
+  const microphoneStatusText = microphoneRunning && appliedNoiseMode !== noiseMode ? "Restart microphone"
+    : microphoneStatus === "Stopped" ? "Off"
+      : microphoneStatus === "Starting" ? "Starting…"
+        : publishing ? "Sending" : "Checking";
 
   const controls = (
     <div className="studio-camera-controls">
@@ -364,9 +366,9 @@ export default function CameraPreview({ publishing, liveStudio = false, previewB
           ))}
         </select>
       </label>
-      {cameraRunning && videoInfo && <p className="preview-only" role="status">{videoInfo}</p>}
-      {cameraRunning && appliedVideoQuality !== videoQuality
-        && <p className="preview-only" role="status">Restart the camera to apply this change.</p>}
+      <p className="preview-only studio-video-info" role="status" title={cameraRunning && videoInfo ? videoInfo : undefined}>
+        {cameraRunning && videoInfo ? videoInfo : "\u00a0"}
+      </p>
 
       <div className="studio-source-enable">
         <div className="studio-source-enable-label">
@@ -388,8 +390,6 @@ export default function CameraPreview({ publishing, liveStudio = false, previewB
           <option value="rnnoise">RNNoise (strong)</option>
         </select>
       </label>
-      {microphoneRunning && appliedNoiseMode !== noiseMode
-        && <p className="preview-only" role="status">Restart the microphone to apply this change.</p>}
     </div>
   );
 

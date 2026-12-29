@@ -1272,17 +1272,37 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 .studio-voice-processing input { margin: 0; }
 .studio-voice-processing select { font: inherit; max-width: 100%; margin-inline-start: auto; }
 .studio-source-enable {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem;
   align-items: center;
-  justify-content: space-between;
   gap: .25rem .5rem;
   margin-block: .375rem;
 }
-.studio-source-enable-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: .0625rem .375rem; min-width: 0; }
-.studio-source-name { color: var(--text-h); font-size: .875rem; font-weight: 650; }
-.studio-source-enable .preview-only { margin: 0; font-size: .8125rem; }
-.studio-source-enable button { font-size: .8125rem; padding: .3rem .5rem; }
+.studio-source-enable-label { display: grid; gap: .0625rem; min-width: 0; }
+.studio-source-name { color: var(--text-h); font-size: .875rem; font-weight: 650; line-height: 1.25; }
+.studio-source-enable .preview-only {
+  margin: 0;
+  font-size: .75rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-source-enable button {
+  width: 100%;
+  min-height: 2rem;
+  font-size: .75rem;
+  padding: .3rem .35rem;
+  white-space: nowrap;
+}
+.studio-video-info {
+  min-block-size: 1.25rem;
+  line-height: 1.25rem;
+  margin-block: .25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 @media (max-width: 68rem) {
   .stream-studio .studio-preflight { grid-template-columns: minmax(0, 1fr); }
