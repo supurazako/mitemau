@@ -9,10 +9,11 @@ import { startVideoEncoding } from "./lib/videoEncoding";
 import { screenEncoderConfig, supportedVideoEncoderConfig } from "./lib/videoEncoder";
 import { createVideoObjectBuilder } from "./lib/videoObjects";
 
-export default function ScreenShare({ publishing, streamID, controlsTarget }: {
+export default function ScreenShare({ publishing, streamID, controlsTarget, onPreviewStream }: {
   publishing: BroadcastPublication;
   streamID: string;
   controlsTarget?: HTMLElement | null;
+  onPreviewStream?: (stream: MediaStream | null) => void;
 }) {
   const { namespace } = publishing;
   const builder = useRef<{
@@ -20,8 +21,13 @@ export default function ScreenShare({ publishing, streamID, controlsTarget }: {
     build: ReturnType<typeof createVideoObjectBuilder>;
   } | null>(null);
   const current = useRef<{ close: () => void } | null>(null);
+  const previewStreamRef = useRef(onPreviewStream);
   const [status, setStatus] = useState("Screen not shared");
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    previewStreamRef.current = onPreviewStream;
+  });
 
   useEffect(() => () => {
     const share = current.current;
@@ -60,6 +66,7 @@ export default function ScreenShare({ publishing, streamID, controlsTarget }: {
         console.info("[screen publish] stopped", { namespace });
         source?.stop();
         stream?.getTracks().forEach((track) => track.stop());
+        previewStreamRef.current?.(null);
         void encoding?.stop().catch(console.error);
       },
     };
@@ -87,6 +94,7 @@ export default function ScreenShare({ publishing, streamID, controlsTarget }: {
       display.addEventListener("ended", () => {
         if (current.current === share) stop();
       }, { once: true });
+      previewStreamRef.current?.(stream);
 
       const name = FullTrackName.tryNew(namespace, "screen");
       source = publishing.acquire([name]);

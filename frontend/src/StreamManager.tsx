@@ -9,6 +9,7 @@ import StudioMenu from "./StudioMenu";
 import CameraPreview from "./CameraPreview";
 import ShareButton from "./ShareButton";
 import ScreenSharePreview from "./ScreenSharePreview";
+import StudioPreviewScene from "./StudioPreviewScene";
 import WhipIngest from "./WhipIngest";
 import { WHIP_INGEST_ENABLED } from "./lib/hls";
 import { pollVisible } from "./lib/polling";
@@ -43,6 +44,8 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
   const viewer = useViewer();
   const mobileStudio = useMobileStudio(invitationsPage);
   const [sourcesTarget, setSourcesTarget] = useState<HTMLDivElement | null>(null);
+  const [cameraPreviewStream, setCameraPreviewStream] = useState<MediaStream | null>(null);
+  const [screenPreviewStream, setScreenPreviewStream] = useState<MediaStream | null>(null);
   const [access, setAccess] = useState<{ status: string; reason?: string | null }>();
   const canPublish = access?.status === "approved";
   const suspended = access?.status === "suspended";
@@ -176,8 +179,12 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
                   <h4 id="studio-preview-check-heading">Preview</h4>
                 </header>
                 <div className="studio-preflight">
-                  <CameraPreview publishing={null} controlsTarget={mobileStudio ? sourcesTarget : undefined}
-                    previewBadge={mobileStudio ? <StudioLiveStatus live={false} /> : undefined} />
+                  <div className="studio-preview-region">
+                    <StudioPreviewScene camera={cameraPreviewStream} screen={screenPreviewStream}
+                      previewBadge={mobileStudio ? <StudioLiveStatus live={false} /> : undefined} />
+                  </div>
+                  <CameraPreview publishing={null} hidePreview onPreviewStream={setCameraPreviewStream}
+                    controlsTarget={mobileStudio ? sourcesTarget : undefined} />
                 </div>
               </section>
               <div className="studio-prepare-side">
@@ -198,7 +205,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
                     <button className="primary-action" disabled={busy} onClick={() => void action("start")}>Start stream</button>
                   )}
                 </section>
-                <ScreenSharePreview />
+                <ScreenSharePreview hidePreview onPreviewStream={setScreenPreviewStream} />
               </div>
             </div>
           </section>

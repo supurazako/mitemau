@@ -58,13 +58,16 @@ function readVideoQuality(): VideoQuality {
   return "auto";
 }
 
-export default function CameraPreview({ publishing, liveStudio = false, previewBadge, controlsTarget }: {
+export default function CameraPreview({ publishing, liveStudio = false, previewBadge, controlsTarget, hidePreview = false, onPreviewStream }: {
   publishing: BroadcastPublication | null;
   liveStudio?: boolean;
   previewBadge?: ReactNode;
   controlsTarget?: HTMLElement | null;
+  hidePreview?: boolean;
+  onPreviewStream?: (stream: MediaStream | null) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const previewStreamRef = useRef(onPreviewStream);
   const cameraRef = useRef<{ close: () => void } | null>(null);
   const microphoneRef = useRef<{ close: () => void } | null>(null);
   const builders = useRef<ReturnType<typeof createCameraObjectBuilders> | null>(null);
@@ -83,10 +86,15 @@ export default function CameraPreview({ publishing, liveStudio = false, previewB
   const cameraRunning = cameraStatus === "Running";
   const microphoneRunning = microphoneStatus === "Running";
 
+  useEffect(() => {
+    previewStreamRef.current = onPreviewStream;
+  });
+
   useEffect(() => () => {
     const camera = cameraRef.current;
     cameraRef.current = null;
     camera?.close();
+    previewStreamRef.current?.(null);
     const microphone = microphoneRef.current;
     microphoneRef.current = null;
     microphone?.close();
@@ -105,6 +113,7 @@ export default function CameraPreview({ publishing, liveStudio = false, previewB
     setAppliedVideoQuality(null);
     setVideoInfo("");
     capture?.close();
+    if (capture) previewStreamRef.current?.(null);
     if (videoRef.current) videoRef.current.srcObject = null;
     setCameraStatus("Stopped");
   }
@@ -149,6 +158,7 @@ export default function CameraPreview({ publishing, liveStudio = false, previewB
       if (cameraRef.current !== capture) return;
       setVideoInfo(`${videoConfig.width}×${videoConfig.height} @ ${videoConfig.framerate}fps · ${((videoConfig.bitrate ?? 0) / 1_000_000).toFixed(1)} Mbps target`);
       if (videoRef.current) videoRef.current.srcObject = stream;
+      previewStreamRef.current?.(stream);
       videoTrack.addEventListener("ended", () => {
         if (cameraRef.current === capture) stopCameraCapture();
       }, { once: true });
@@ -385,7 +395,7 @@ export default function CameraPreview({ publishing, liveStudio = false, previewB
 
   return (
     <section className="source-section studio-camera" aria-label="Camera and microphone">
-      <div className="studio-preview-region">
+      {!hidePreview && <div className="studio-preview-region">
         <div className="studio-preview" onPointerLeave={(event) => {
           if (event.pointerType === "mouse" && !event.currentTarget.querySelector(":focus-visible")) setDetailsOpen(false);
         }}>
@@ -414,7 +424,7 @@ export default function CameraPreview({ publishing, liveStudio = false, previewB
             </div>
           </>}
         </div>
-      </div>
+      </div>}
       {controlsTarget ? createPortal(controls, controlsTarget) : controls}
     </section>
   );

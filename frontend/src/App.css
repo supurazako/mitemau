@@ -1086,6 +1086,23 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
   object-fit: contain;
 }
 .studio-preview > p { padding: .25rem; text-align: center; font-size: .8125rem; }
+.studio-scene video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  object-fit: contain;
+  background: #101015;
+}
+.studio-scene .scene-camera-inset {
+  inset: auto .75rem .75rem auto;
+  width: 28%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid rgb(255 255 255 / 55%);
+  z-index: 1;
+}
 .studio-preview .studio-preview-detail-toggle,
 .studio-preview-details {
   position: absolute;

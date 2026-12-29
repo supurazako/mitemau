@@ -3,18 +3,27 @@ import { useEffect, useId, useRef, useState } from "react";
 
 type PreviewStatus = "idle" | "choosing" | "previewing";
 
-export default function ScreenSharePreview() {
+export default function ScreenSharePreview({ hidePreview = false, onPreviewStream }: {
+  hidePreview?: boolean;
+  onPreviewStream?: (stream: MediaStream | null) => void;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const previewStreamRef = useRef(onPreviewStream);
   const mounted = useRef(true);
   const headingId = useId();
   const [status, setStatus] = useState<PreviewStatus>("idle");
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    previewStreamRef.current = onPreviewStream;
+  });
+
   function releasePreview() {
     const stream = streamRef.current;
     streamRef.current = null;
     stream?.getTracks().forEach((track) => track.stop());
+    if (stream) previewStreamRef.current?.(null);
     if (videoRef.current) videoRef.current.srcObject = null;
   }
 
@@ -52,6 +61,7 @@ export default function ScreenSharePreview() {
       }, { once: true });
       streamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
+      previewStreamRef.current?.(stream);
       setStatus("previewing");
     } catch (cause) {
       stream?.getTracks().forEach((track) => track.stop());
@@ -72,10 +82,12 @@ export default function ScreenSharePreview() {
       <header className="studio-panel-head">
         <h4 id={headingId}><MonitorUp aria-hidden="true" className="studio-icon" />Screen share</h4>
       </header>
-      <div className="studio-preview">
-        <video hidden={!previewing} ref={videoRef} aria-label="Local screen share preview" autoPlay muted playsInline />
-        {!previewing && <p>{status === "choosing" ? "Choosing a screen…" : "Screen share off"}</p>}
-      </div>
+      {hidePreview
+        ? <p className="preview-only" role="status">{previewing ? "Screen share on" : status === "choosing" ? "Choosing a screen…" : "Screen share off"}</p>
+        : <div className="studio-preview">
+          <video hidden={!previewing} ref={videoRef} aria-label="Local screen share preview" autoPlay muted playsInline />
+          {!previewing && <p>{status === "choosing" ? "Choosing a screen…" : "Screen share off"}</p>}
+        </div>}
       {error && <p role="alert">{error}</p>}
       <div className="studio-actions">
         {previewing

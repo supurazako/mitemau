@@ -1,6 +1,7 @@
 import { createPublishingSession } from "./lib/publishingSession";
 import CameraPreview from "./CameraPreview";
 import ScreenShare from "./ScreenShare";
+import StudioPreviewScene from "./StudioPreviewScene";
 import { createBroadcastPublication } from "./lib/broadcastPublication";
 import type { BroadcastPublication } from "./lib/broadcastPublication";
 import { useRef, useEffect, useState } from "react";
@@ -25,6 +26,8 @@ export default function RelayConnection({ streamID, previewBadge, controlsTarget
   const reconnectTimer = useRef<number | undefined>(undefined);
   const reconnectDelay = useRef(1000);
   const [status, setStatus] = useState<DeviceState>("Connecting");
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
 
   function clearReconnectTimer() {
     if (reconnectTimer.current === undefined) return;
@@ -171,11 +174,14 @@ export default function RelayConnection({ streamID, previewBadge, controlsTarget
         </p>
       )}
       <div className="sender-sources">
-        <CameraPreview key={publishing?.namespace ?? "offline"} publishing={publishing} liveStudio
-          previewBadge={previewBadge} controlsTarget={controlsTarget} />
+        <div className="studio-preview-region">
+          <StudioPreviewScene camera={cameraStream} screen={screenStream} previewBadge={previewBadge} />
+        </div>
+        <CameraPreview key={publishing?.namespace ?? "offline"} publishing={publishing} liveStudio hidePreview
+          onPreviewStream={setCameraStream} controlsTarget={controlsTarget} />
         {publishing
           ? <ScreenShare key={publishing.namespace} publishing={publishing} streamID={streamID}
-              controlsTarget={controlsTarget} />
+              onPreviewStream={setScreenStream} controlsTarget={controlsTarget} />
           : controlsTarget ? createPortal(unavailableScreen, controlsTarget) : unavailableScreen}
       </div>
     </section>
