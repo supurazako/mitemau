@@ -79,9 +79,9 @@ export default function ScreenSharePreview() {
       {error && <p role="alert">{error}</p>}
       <div className="studio-actions">
         {previewing
-          ? <button type="button" onClick={stop}>Stop preview</button>
+          ? <button type="button" onClick={stop}>Stop screen share</button>
           : <button type="button" disabled={status === "choosing"} onClick={() => void start()}>
-              {status === "choosing" ? "Choosing a screen…" : "Preview screen"}
+              {status === "choosing" ? "Choosing a screen…" : "Start screen share"}
             </button>}
       </div>
     </section>
