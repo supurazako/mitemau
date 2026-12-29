@@ -4,7 +4,7 @@ import { PanelRightOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import CameraViewer from "./CameraViewer";
 import { AppLink } from "./AppLink";
-import CopyLink from "./CopyLink";
+import ShareButton from "./ShareButton";
 import HlsFallback from "./HlsFallback";
 import IconButton from "./IconButton";
 import { hlsURL } from "./lib/hls";
@@ -194,13 +194,15 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
           onClick={() => setChatOpen(true)} icon={<PanelRightOpen aria-hidden="true" />} />}
         <header className="stream-info">
           <div className="stream-heading">
-            {!resource.unavailable && <span className="live-badge">Live</span>}
-            <h1 className="stream-title">{title}</h1>
+            <div className="stream-heading-main">
+              {!resource.unavailable && <span className="live-badge">Live</span>}
+              <h1 className="stream-title">{title}</h1>
+            </div>
+            <ShareButton url={publicWatchURL(window.location)} />
           </div>
           <p className="streamer"><AppLink href={`/${accountID}`}>{profileName}</AppLink></p>
           {viewer.signedIn && viewer.canBroadcast && viewer.accountId !== accountID &&
             <AppLink href={`/broadcasting/invitations/${accountID}`}>Invite to a stream</AppLink>}
-          <CopyLink url={publicWatchURL(window.location)} note="This link is a permanent participant page. It can be offline later." />
           <details className="stream-details">
             <summary>Details</summary>
             <ul>

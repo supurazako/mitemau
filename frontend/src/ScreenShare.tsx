@@ -9,10 +9,9 @@ import { startVideoEncoding } from "./lib/videoEncoding";
 import { screenEncoderConfig, supportedVideoEncoderConfig } from "./lib/videoEncoder";
 import { createVideoObjectBuilder } from "./lib/videoObjects";
 
-export default function ScreenShare({ publishing, streamID, onSendingChange, controlsTarget }: {
+export default function ScreenShare({ publishing, streamID, controlsTarget }: {
   publishing: BroadcastPublication;
   streamID: string;
-  onSendingChange: (sending: boolean) => void;
   controlsTarget?: HTMLElement | null;
 }) {
   const { namespace } = publishing;
@@ -23,11 +22,6 @@ export default function ScreenShare({ publishing, streamID, onSendingChange, con
   const current = useRef<{ close: () => void } | null>(null);
   const [status, setStatus] = useState("Screen not shared");
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    onSendingChange(status === "Sharing screen");
-    return () => onSendingChange(false);
-  }, [onSendingChange, status]);
 
   useEffect(() => () => {
     const share = current.current;

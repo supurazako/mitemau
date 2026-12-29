@@ -96,6 +96,7 @@ body:has(.account-studio, .staff-page-main) .site-header {
   padding-top: 1rem;
   border-top: 1px solid var(--border);
 }
+.studio-participant p a { color: var(--text-h); font-weight: 650; text-underline-offset: .2em; }
 .studio-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .studio-sender video, .studio-participant canvas {
   display: block;
@@ -121,13 +122,6 @@ body:has(.account-studio, .staff-page-main) .site-header {
   gap: .5rem 1rem;
 }
 .studio-sender-head h3 { margin: 0; }
-.sender-connection {
-  margin: 0;
-  font-size: .875rem;
-  font-weight: 650;
-  color: var(--text-h);
-}
-.sender-connect h4,
 .sender-sources .source-section h4 {
   display: inline-flex;
   align-items: center;
@@ -601,9 +595,17 @@ a { color: var(--accent); }
 }
 .stream-heading {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5rem;
+  width: 100%;
+}
+.stream-heading-main {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .5rem;
+  min-width: 0;
 }
 .stream-info .stream-title {
   margin: 0;
@@ -618,18 +620,39 @@ a { color: var(--accent); }
 .stream-details summary { cursor: pointer; }
 .stream-details ul { margin: .5rem 0 0; padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
 .stream-info .report-user { margin-top: .25rem; }
-.copy-link {
+.share-control {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .35rem .75rem;
+  gap: .35rem .5rem;
   min-width: 0;
 }
-.copy-link-button { display: inline-flex; align-items: center; gap: .4rem; }
-.copy-link-button svg { width: 1rem; height: 1rem; flex: none; }
-.copy-link-note { margin: 0; font-size: .8125rem; }
-.copy-link-status { margin: 0; font-size: .875rem; }
-.copy-link-input {
+.share-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--control-border);
+  border-radius: .5rem;
+  background: var(--surface);
+  color: var(--text-h);
+  cursor: pointer;
+}
+.share-button svg { width: 1.05rem; height: 1.05rem; flex: none; }
+.share-button:not(:disabled):hover { box-shadow: inset 0 0 0 1px currentColor; }
+.share-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.public-page .share-button,
+.stream-studio .stream-overview-actions button.share-button {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  justify-content: center;
+}
+.share-status { margin: 0; font-size: .8125rem; }
+.share-input {
   flex: 1 1 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -689,6 +712,10 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 
 .watch-layout .live-comments { position: sticky; top: 1rem; }
 .chat-status, .live-comments form p, .comment-feed time { font-size: .875rem; }
+.chat-status { display: inline-flex; align-items: center; gap: .35rem; }
+.chat-spinner { width: 1rem; height: 1rem; flex: none; animation: chat-spin .9s linear infinite; }
+@keyframes chat-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .chat-spinner { animation-duration: 2.4s; } }
 .comment-feed { min-height: 6rem; max-height: 20rem; max-height: clamp(6rem, 42dvh, 24rem); overflow-y: auto; overflow-wrap: anywhere; padding: .5rem; margin-block: .75rem; border-block: 1px solid var(--border); }
 .comment-feed ol { list-style: none; padding: 0; margin: 0; }
 .comment-feed li + li { margin-top: .125rem; }
@@ -951,11 +978,36 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 }
 .studio-live-side .live-comments form button { justify-self: end; padding: .375rem .625rem; }
 .stream-studio .studio-sender {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(12rem, 15rem);
-  grid-template-rows: repeat(3, max-content);
   gap: .5rem .75rem;
   align-items: start;
+}
+.studio-connection-overlay {
+  position: absolute;
+  inset-block-start: .5rem;
+  inset-inline-start: 50%;
+  inset-inline-end: auto;
+  transform: translateX(-50%);
+  z-index: 4;
+  margin: 0;
+  max-inline-size: calc(100% - 1rem);
+  padding: .35rem .75rem;
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text-h);
+  font-size: .8125rem;
+  font-weight: 650;
+  box-shadow: 0 .25rem .75rem rgb(0 0 0 / 20%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.studio-connection-overlay.is-error {
+  border-color: var(--live-text);
+  background: var(--live-bg);
+  color: var(--live-text);
 }
 .stream-studio .studio-preflight {
   display: grid;
@@ -968,7 +1020,7 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 .studio-preflight .studio-camera { display: contents; }
 .studio-preview-region {
   grid-column: 1;
-  grid-row: 1 / span 3;
+  grid-row: 1 / span 2;
   min-width: 0;
 }
 .studio-preview {
@@ -1014,14 +1066,12 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
   font-size: .72rem;
 }
 .studio-live-layout #studio-device { scroll-margin-top: 9rem; }
-.studio-sender .sender-connect { grid-column: 2; grid-row: 1; }
-.studio-sender .studio-camera-controls { grid-column: 2; grid-row: 2; }
+.studio-sender .studio-camera-controls { grid-column: 2; grid-row: 1; }
 .studio-preflight .studio-preview-region { grid-column: 1; grid-row: 1; }
 .studio-preflight .studio-camera-controls { grid-column: 2; grid-row: 1; }
-.studio-sender .studio-screen { grid-column: 2; grid-row: 3; }
+.studio-sender .studio-screen { grid-column: 2; grid-row: 2; }
 .studio-sender .studio-camera-controls,
 .studio-preflight .studio-camera-controls,
-.studio-sender .sender-connect,
 .studio-sender .sender-sources .studio-screen {
   padding: .5rem;
   min-width: 0;
@@ -1029,7 +1079,7 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
   border-radius: .5rem;
   background: var(--bg);
 }
-.studio-sender :is(.sender-connect h3, .sender-sources .studio-screen h4),
+.studio-sender .sender-sources .studio-screen h4,
 .studio-camera-controls h4 {
   display: inline-flex;
   align-items: center;
@@ -1037,11 +1087,10 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
   font-size: .875rem;
   margin: 0;
 }
-.studio-sender :is(.sender-connect, .studio-camera-controls, .studio-screen) p,
+.studio-sender :is(.studio-camera-controls, .studio-screen) p,
 .studio-preflight .studio-camera-controls p { font-size: .875rem; }
-.studio-sender :is(.sender-connect, .studio-camera-controls, .studio-screen) button,
+.studio-sender :is(.studio-camera-controls, .studio-screen) button,
 .studio-preflight .studio-camera-controls button { font-size: .875rem; }
-.studio-sender .sender-connect .studio-actions { margin-top: .375rem; }
 .studio-sender .studio-screen button + button { margin-inline-start: .25rem; }
 
 /* Fit the desktop production workspace to the viewport; long lists scroll internally. */
@@ -1146,12 +1195,10 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
   .studio-live-device { gap: .5rem; }
   .stream-studio .studio-live-device .studio-sender { padding: .375rem; gap: .25rem .5rem; }
   .studio-live-device .studio-sender .studio-camera-controls,
-  .studio-live-device .studio-sender .sender-connect,
   .studio-live-device .studio-sender .studio-screen { padding: .25rem .375rem; }
   .studio-live-device .studio-sender :is(p, h3, h4) { font-size: .8125rem; margin-block: .0625rem; }
   .studio-live-device .studio-sender :is(button, select) { font-size: .8125rem; padding: .25rem .4rem; }
   .studio-live-device .studio-sender .studio-voice-processing { margin-block: .125rem; font-size: .8125rem; gap: .25rem; }
-  .studio-live-device .studio-sender .sender-connect .studio-actions { margin-top: .125rem; }
 }
 .studio-voice-processing {
   display: flex;
@@ -1198,7 +1245,6 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
     grid-area: preview;
     inline-size: min(100%, 9rem);
   }
-  .studio-live-layout .studio-sender .sender-connect { grid-area: device; }
   .studio-live-layout .studio-sender .studio-camera-controls { grid-area: camera; }
   .studio-live-layout .studio-sender .studio-screen { grid-area: screen; }
   .studio-live-header .stream-overview-head {
@@ -1227,7 +1273,7 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
   }
-  .studio-sender :is(.studio-preview-region, .sender-connect, .studio-camera-controls, .studio-screen) {
+  .studio-sender :is(.studio-preview-region, .studio-camera-controls, .studio-screen) {
     grid-area: auto;
   }
   .studio-mobile-layout .studio-preview-check,
@@ -1397,4 +1443,97 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
   .studio-menu button[aria-pressed="true"] { background: var(--accent-bg); }
   .studio-menu-end { border-top: 1px solid var(--border); padding-top: .5rem; }
   .studio-menu .danger-action { color: var(--live-text); background: var(--live-bg); border-color: currentColor; }
+}
+
+/* Seamless studio workspace: flush square panels like the viewer layout. */
+.stream-studio .studio-panel { border-radius: 0; }
+.stream-studio .studio-preview { border-radius: 0; }
+.stream-studio .studio-current { gap: 0; }
+.stream-studio .studio-channel-header { border-radius: 0; border-block-end: 0; }
+.stream-studio .studio-channel-header + .studio-prepare { padding-block-start: .5rem; }
+.stream-studio .studio-prepare-layout {
+  gap: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.stream-studio .studio-prepare-layout > .studio-panel,
+.stream-studio .studio-prepare-side > .studio-panel {
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+.stream-studio .studio-prepare-layout > .studio-preview-check {
+  padding: 0;
+  border-inline-end: 1px solid var(--border);
+}
+.stream-studio .studio-preview-check .studio-panel-head {
+  margin: 0;
+  padding: .75rem 1rem;
+  border-block-end: 1px solid var(--border);
+}
+.stream-studio .studio-prepare-side { gap: 0; }
+.stream-studio .studio-prepare-side > .studio-go-live { border-block-end: 1px solid var(--border); }
+.stream-studio .studio-preflight {
+  gap: 0;
+}
+.stream-studio .studio-preflight .studio-camera-controls {
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--bg);
+}
+.stream-studio .studio-sender { padding: 0; gap: 0; }
+.stream-studio .studio-live-layout {
+  gap: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.stream-studio .studio-live-device { gap: 0; }
+.stream-studio .studio-live-device .studio-sender {
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.stream-studio .studio-sender .studio-camera-controls,
+.stream-studio .studio-sender .studio-screen {
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--bg);
+}
+.stream-studio .studio-sender .studio-camera-controls { border-block-end: 1px solid var(--border); }
+.stream-studio .studio-live-device,
+.stream-studio .studio-live-participants { border-inline-end: 1px solid var(--border); }
+.stream-studio .studio-live-participants { border-block-start: 1px solid var(--border); }
+.stream-studio .studio-live-layout:not(:has(.studio-sender)) .studio-live-participants { border-block-start: 0; }
+.stream-studio .studio-live-participants > .studio-panel {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.stream-studio .studio-live-side .live-comments {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: .75rem 1rem;
+}
+@media (max-width: 68rem) {
+  .stream-studio .studio-preflight .studio-camera-controls {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+  }
+}
+@media (max-width: 60rem) {
+  .stream-studio .studio-prepare-layout > .studio-preview-check {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--border);
+  }
+}
+@media (max-width: 54rem) {
+  .stream-studio .studio-live-device,
+  .stream-studio .studio-live-participants { border-inline-end: 0; }
+  .stream-studio .studio-live-side { border-block-start: 1px solid var(--border); }
+  .stream-studio .studio-live-device { border-block-start: 1px solid var(--border); }
 }

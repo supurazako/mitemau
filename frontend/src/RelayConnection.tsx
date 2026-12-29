@@ -1,5 +1,4 @@
 import { createPublishingSession } from "./lib/publishingSession";
-import { PlugZap } from "lucide-react";
 import CameraPreview from "./CameraPreview";
 import ScreenShare from "./ScreenShare";
 import { createBroadcastPublication } from "./lib/broadcastPublication";
@@ -10,13 +9,10 @@ import { createPortal } from "react-dom";
 import type { RelaySession } from "./lib/moq";
 import { connectRelay, TEST_RELAY_URL } from "./lib/moq";
 
-export type StudioDeviceStatus = { streamId: string; status: string; sending: boolean };
-
 type DeviceState = "Connecting" | "Connected" | "Reconnecting";
 
-export default function RelayConnection({ streamID, onDeviceStatus, previewBadge, controlsTarget }: {
+export default function RelayConnection({ streamID, previewBadge, controlsTarget }: {
   streamID: string;
-  onDeviceStatus: (device: StudioDeviceStatus) => void;
   previewBadge?: ReactNode;
   controlsTarget?: HTMLElement | null;
 }) {
@@ -29,12 +25,6 @@ export default function RelayConnection({ streamID, onDeviceStatus, previewBadge
   const reconnectTimer = useRef<number | undefined>(undefined);
   const reconnectDelay = useRef(1000);
   const [status, setStatus] = useState<DeviceState>("Connecting");
-  const [cameraSending, setCameraSending] = useState(false);
-  const [screenSending, setScreenSending] = useState(false);
-
-  useEffect(() => {
-    onDeviceStatus({ streamId: streamID, status, sending: cameraSending || screenSending });
-  }, [cameraSending, onDeviceStatus, screenSending, status, streamID]);
 
   function clearReconnectTimer() {
     if (reconnectTimer.current === undefined) return;
@@ -170,25 +160,21 @@ export default function RelayConnection({ streamID, onDeviceStatus, previewBadge
     };
   }, []);
 
-  const connectionControls = (
-    <section id="studio-device" className="sender-connect">
-      <h3><PlugZap aria-hidden="true" className="studio-icon" /> This device</h3>
-      <p className="sender-connection" role="status">
-        {status === "Connected" ? "Connected" : status === "Connecting" ? "Connecting…" : "Reconnecting…"}
-      </p>
-    </section>
-  );
   const unavailableScreen =
     <section className="source-section studio-screen"><h4>Screen sharing</h4><p>Available when this device is connected.</p></section>;
 
   return (
     <section className="studio-panel studio-sender" aria-label="Your broadcast">
-      {controlsTarget ? createPortal(connectionControls, controlsTarget) : connectionControls}
+      {status !== "Connected" && (
+        <p className={`studio-connection-overlay${status === "Reconnecting" ? " is-error" : ""}`} role={status === "Reconnecting" ? "alert" : "status"}>
+          {status === "Reconnecting" ? "Connection lost. Reconnecting…" : "Connecting…"}
+        </p>
+      )}
       <div className="sender-sources">
         <CameraPreview key={publishing?.namespace ?? "offline"} publishing={publishing} liveStudio
-          onSendingChange={setCameraSending} previewBadge={previewBadge} controlsTarget={controlsTarget} />
+          previewBadge={previewBadge} controlsTarget={controlsTarget} />
         {publishing
-          ? <ScreenShare key={publishing.namespace} publishing={publishing} streamID={streamID} onSendingChange={setScreenSending}
+          ? <ScreenShare key={publishing.namespace} publishing={publishing} streamID={streamID}
               controlsTarget={controlsTarget} />
           : controlsTarget ? createPortal(unavailableScreen, controlsTarget) : unavailableScreen}
       </div>

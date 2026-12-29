@@ -1,5 +1,5 @@
 import { useReportComposer } from "./lib/useReportComposer";
-import { PanelRightClose, Send } from "lucide-react";
+import { LoaderCircle, PanelRightClose } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { FullTrackName } from "moqtail";
 import { AppLink } from "./AppLink";
@@ -24,7 +24,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   const [snapshot, setSnapshot] = useState<CommentSnapshot>();
   const [optimistic, setOptimistic] = useState<LiveComment | null>(null);
   const [unread, setUnread] = useState(0);
-  const [status, setStatus] = useState("Connecting comments");
+  const [status, setStatus] = useState("Connecting chat");
   const [ended, setEnded] = useState(false);
   const [body, setBody] = useState(() => commentDrafts.read(streamID));
   const [permissionState, setPermissionState] = useState<"loading" | "signed-out" | { suspension: string | null }>("loading");
@@ -104,7 +104,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     }
     function finish() {
       finished = true;
-      if (!lifetime.signal.aborted) { setEnded(true); setSnapshot(undefined); setStatus("Comments ended"); }
+      if (!lifetime.signal.aborted) { setEnded(true); setSnapshot(undefined); setStatus("Chat ended"); }
     }
     async function load(signal: AbortSignal, channel = false, conditional = false): Promise<CommentSnapshot | "not-modified" | null> {
       const headers = conditional && etag.current ? { "If-None-Match": etag.current } : undefined;
@@ -128,7 +128,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           if (initial === "not-modified") continue;
           if (!initial || lifetime.signal.aborted) break;
           if (!bootstrapped) { accept(initial); bootstrapped = true; }
-          if (!initial.namespace) { setStatus("Waiting for comment publisher"); continue; }
+          if (!initial.namespace) { setStatus("Waiting for chat publisher"); continue; }
           const namespace = initial.namespace;
           let subscription: Awaited<ReturnType<typeof viewerRelay.subscribeMedia>> | undefined;
           let reader: ReadableStreamDefaultReader<unknown> | undefined;
@@ -146,7 +146,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           if (latest.namespace !== namespace) throw new Error("Comment publisher changed");
           accept(latest);
           if (lifetime.signal.aborted) break;
-          setStatus("Comments connected");
+          setStatus("Chat connected");
           retryDelay = 1000;
           let polling = false;
           let missingUpdates = 0;
@@ -179,7 +179,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
           } finally { void objects.cancel().catch(() => {}); objects.releaseLock(); }
         } catch {
           if (!lifetime.signal.aborted && !finished) {
-            setStatus(variant === "studio" && !bootstrapped ? "Could not load comments. Retrying…" : "Reconnecting comments");
+            setStatus(variant === "studio" && !bootstrapped ? "Could not load chat. Retrying…" : "Reconnecting chat");
           }
         } finally {
           window.clearTimeout(timer); window.clearInterval(timer);
@@ -227,7 +227,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
         if (response.status === 401) { if (!controller.signal.aborted) setPermissionState("signed-out"); return; }
         if (!response.ok) return;
         const data = await response.json();
-        if (!controller.signal.aborted) setPermissionState({ suspension: data.postingAllowed ? null : data.reason || "Comment posting is suspended" });
+        if (!controller.signal.aborted) setPermissionState({ suspension: data.postingAllowed ? null : data.reason || "Chat posting is suspended" });
       } catch { /* The posting API remains authoritative during connection loss. */ }
       finally { loading = false; }
     }
@@ -244,9 +244,9 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
       const response = await fetch(`/api/streams/${streamID}/comments/${id}`, { method: "DELETE", signal: controller.signal, headers: { "Content-Type": "application/json" } });
       if (!response.ok) {
         if (response.status === 401 || response.status === 403 || response.status === 409) setCanDelete(false);
-        throw new Error((await response.json()).error || "Could not delete comment");
+        throw new Error((await response.json()).error || "Could not delete chat");
       }
-      if (!controller.signal.aborted) setDeleteStatus("Comment deleted");
+      if (!controller.signal.aborted) setDeleteStatus("Chat deleted");
       // The versioned MoQT snapshot updates every viewer, including this page.
     } catch (cause) {
       if (!controller.signal.aborted) setDeleteStatus(cause instanceof Error ? cause.message : String(cause));
@@ -279,7 +279,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     pinned.current = true;
     try {
       const response = await fetch(`/api/streams/${streamID}/comments`, { method: "POST", signal: request.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(pending.current) });
-      if (!response.ok) throw new Error((await response.json()).error || "Could not post comment");
+      if (!response.ok) throw new Error((await response.json()).error || "Could not send chat");
       if (!request.signal.aborted) {
         const result = await response.json() as { id?: string };
         if (typeof result.id === "string" && /^[a-f0-9]{32}$/.test(result.id)) {
@@ -287,7 +287,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
         }
         commentDrafts.clear(streamID);
         pending.current = null;
-        setPostStatus("Comment sent");
+        setPostStatus("Chat sent");
       }
     } catch (cause) {
       if (!request.signal.aborted) {
@@ -313,38 +313,43 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
     if (element) element.scrollTop = element.scrollHeight;
   }
 
-  return <section className="live-comments" aria-label="Live comments">
+  return <section className="live-comments" aria-label="Chat">
     <div className="chat-heading">
       <h2>Chat</h2>
       {onCollapse && <IconButton label="Hide chat" tip="below-end" onClick={onCollapse}
         icon={<PanelRightClose aria-hidden="true" />} />}
     </div>
-    {(variant === "public" || status !== "Comments connected") && <p className="chat-status" role="status">{status}</p>}
-    <div className="comment-feed" role="region" aria-label="Recent comments" tabIndex={0} ref={view} onScroll={onFeedScroll}>
-      {!ended && snapshot?.comments.length === 0 && !optimistic && <p>No comments yet.</p>}
+    {status !== "Chat connected" && (
+      <p className={`chat-status${status === "Chat ended" ? "" : " is-loading"}`} role="status">
+        {status !== "Comments ended" && <LoaderCircle aria-hidden="true" className="chat-spinner" />}
+        {status}
+      </p>
+    )}
+    <div className="comment-feed" role="region" aria-label="Recent chat" tabIndex={0} ref={view} onScroll={onFeedScroll}>
+      {!ended && snapshot?.comments.length === 0 && !optimistic && <p>No chats yet.</p>}
       <ol>{comments.map((comment) => <li key={comment.id} data-comment-id={comment.id}>
         <p><button type="button" className="comment-author" aria-expanded={detailComment === comment.id}
           aria-controls={`${detailPrefix}-${comment.id}`}
           onClick={() => setDetailComment(current => current === comment.id ? undefined : comment.id)}>
           {comment.displayName || (comment.displayId ? `@${comment.displayId}` : authorNames[comment.accountId] ?? comment.accountId.slice(0, 10))}
         </button>{": "}{comment.body}</p>
-        {comment.id.startsWith("pending-") && <span className="comment-pending" role="status">Sending…</span>}
+        {comment.id.startsWith("pending-") && <span className="comment-pending" role="status">Sending chat…</span>}
         <div className="comment-details" id={`${detailPrefix}-${comment.id}`} hidden={detailComment !== comment.id}>
           <time dateTime={comment.postedAt}>{new Date(comment.postedAt).toLocaleString()}</time>
           <AppLink href={`/${comment.accountId}`}>View profile</AppLink>
           {viewer.signedIn && comment.accountId !== viewer.accountId && <button type="button" aria-haspopup="dialog"
-            onClick={() => openReport({ comment, streamId: streamID })}>Report comment</button>}
+            onClick={() => openReport({ comment, streamId: streamID })}>Report chat</button>}
         </div>
-        {canDelete && viewer.signedIn && !ended && !comment.id.startsWith("pending-") && <button type="button" disabled={deleting !== null} onClick={() => void removeComment(comment.id)} aria-label={`Delete comment by ${comment.accountId.slice(0, 10)} at ${new Date(comment.postedAt).toLocaleTimeString()}`}>{deleting === comment.id ? "Deleting…" : "Delete"}</button>}
+        {canDelete && viewer.signedIn && !ended && !comment.id.startsWith("pending-") && <button type="button" disabled={deleting !== null} onClick={() => void removeComment(comment.id)} aria-label={`Delete chat by ${comment.accountId.slice(0, 10)} at ${new Date(comment.postedAt).toLocaleTimeString()}`}>{deleting === comment.id ? "Deleting…" : "Delete"}</button>}
       </li>)}</ol>
       {unread > 0 && <button type="button" className="comment-jump" onClick={jumpToLatest}>
-        {unread > 99 ? "99+" : unread} new {unread === 1 ? "comment" : "comments"} <span aria-hidden="true">↓</span>
+        {unread > 99 ? "99+" : unread} new {unread === 1 ? "chat" : "chats"} <span aria-hidden="true">↓</span>
       </button>}
     </div>
-    {suspension !== null && <p role="status">Posting suspended: {suspension}</p>}
+    {suspension !== null && <p role="status">Chat suspended: {suspension}</p>}
     {!ended && suspension === null && <form onSubmit={(event) => { event.preventDefault(); void post(); }}>
-      <label><span className="comment-input-label">Comment</span> <textarea aria-label={variant === "studio" ? "Comment" : undefined}
-        placeholder={variant === "studio" && permission !== "signed-out" ? "Write a comment" : undefined}
+      <label><span className="comment-input-label">Chat</span> <textarea aria-label="Chat"
+        placeholder={permission !== "signed-out" ? "Write a chat message" : undefined}
         value={body} disabled={posting} onChange={(event) => {
           setBody(event.target.value);
           pending.current = null;
@@ -352,16 +357,12 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
         }} required /></label>
       {permission === "signed-out"
         ? <div className="comment-sign-in">
-          <p>Sign in to post. Your draft stays in this tab and is not sent yet.</p>
-          <AppLink href={`/sign-in?next=${encodeURIComponent(window.location.pathname)}`}>Sign in to post</AppLink>
+          <p>Sign in to send a chat. Your draft stays in this tab and is not sent yet.</p>
+          <AppLink href={`/sign-in?next=${encodeURIComponent(window.location.pathname)}`}>Sign in to send a chat</AppLink>
         </div>
         : permission === "loading"
-          ? <p role="status">Checking whether you can post…</p>
-          : variant === "public"
-            ? <IconButton submit label="Post comment" text="Send" className="primary-action"
-              disabled={posting || characters === 0 || characters > 500}
-              icon={<Send aria-hidden="true" />} />
-            : <button className="primary-action" disabled={posting || characters === 0 || characters > 500}>Post comment</button>}
+          ? <p role="status">Checking chat permissions…</p>
+          : <button className="primary-action" disabled={posting || characters === 0 || characters > 500}>Send chat</button>}
     </form>}
     {deleteStatus && <p role="status">{deleteStatus}</p>}
     {postStatus && <p role="status">{postStatus}</p>}

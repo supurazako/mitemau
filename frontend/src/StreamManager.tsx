@@ -4,11 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import SharedStreamViewer from "./SharedStreamViewer";
 import StreamInvitations from "./StreamInvitations";
 import RelayConnection from "./RelayConnection";
-import type { StudioDeviceStatus } from "./RelayConnection";
 import StudioLiveStatus from "./StudioLiveStatus";
 import StudioMenu from "./StudioMenu";
 import CameraPreview from "./CameraPreview";
-import CopyLink from "./CopyLink";
+import ShareButton from "./ShareButton";
 import ScreenSharePreview from "./ScreenSharePreview";
 import WhipIngest from "./WhipIngest";
 import { WHIP_INGEST_ENABLED } from "./lib/hls";
@@ -48,7 +47,6 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
   const canPublish = access?.status === "approved";
   const suspended = access?.status === "suspended";
   const [streams, setStreams] = useState<Stream[]>([]);
-  const [device, setDevice] = useState<StudioDeviceStatus>();
   const [draftTitle, setDraftTitle] = useState<string | null>(null);
   // The account stream list is ordered newest first.
   const previousTitle = streams.find((stream) =>
@@ -64,14 +62,9 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
     ?? streams.find((stream) => stream.state === "ready");
   const endNotice = !current ? streams.find((stream) => stream.state === "ended")?.endReason : undefined;
   const isCreator = current && current.creatorId === current.publisherId;
-  const currentDevice = device?.streamId === current?.id ? device : undefined;
   const live = current?.state === "live";
   const readyToStart = !!current && current.state === "ready" && !!isCreator;
   const canPreview = canPublish && !suspended && (!current || live || readyToStart);
-  const deviceNotice = currentDevice?.status === "Connected" ? currentDevice.sending ? "" : "Device connected · Nothing sending"
-    : currentDevice?.status === "Reconnecting" ? "Device reconnecting…"
-    : currentDevice?.status === "Connecting" ? "Device connecting…"
-    : "Device connecting…";
 
   useEffect(() => {
     let active = true;
@@ -146,12 +139,11 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
             {(!mobileStudio || !canPreview) &&
               <StudioLiveStatus key={current?.id ?? "offline"} live={live} startedAt={current?.startedAt} />}
             {current && <h3>{current.title}</h3>}
-            {live && canPublish && deviceNotice && <p className="studio-device-summary" role="status">{deviceNotice}</p>}
           </div>
           {current && !isCreator && <p>Joined as a participant</p>}
           {current?.endReason && <p role="status">Stream ended by staff: {current.endReason}</p>}
           {current && <div className="stream-overview-actions">
-            {live && viewer.accountId && <CopyLink url={participantWatchURL(window.location.origin, viewer.accountId)} />}
+            {live && viewer.accountId && <ShareButton url={participantWatchURL(window.location.origin, viewer.accountId)} />}
             {!mobileStudio && live && canPublish && <a className="studio-source-jump" href="#studio-device"
               aria-label="Device & sources">Sources</a>}
             {(!mobileStudio || !isCreator) && <div className="studio-exit">
@@ -218,7 +210,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
             {canPublish && <div className="studio-live-device">
               {WHIP_INGEST_ENABLED && viewer.accountId &&
                 <WhipIngest key={`whip-${current.id}`} streamID={current.id} accountID={viewer.accountId} />}
-              <RelayConnection key={`publish-${current.id}`} streamID={current.id} onDeviceStatus={setDevice}
+              <RelayConnection key={`publish-${current.id}`} streamID={current.id}
                 controlsTarget={mobileStudio ? sourcesTarget : undefined}
                 previewBadge={mobileStudio ? <StudioLiveStatus live startedAt={current.startedAt} /> : undefined} />
             </div>}

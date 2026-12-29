@@ -58,10 +58,9 @@ function readVideoQuality(): VideoQuality {
   return "auto";
 }
 
-export default function CameraPreview({ publishing, liveStudio = false, onSendingChange, previewBadge, controlsTarget }: {
+export default function CameraPreview({ publishing, liveStudio = false, previewBadge, controlsTarget }: {
   publishing: BroadcastPublication | null;
   liveStudio?: boolean;
-  onSendingChange?: (sending: boolean) => void;
   previewBadge?: ReactNode;
   controlsTarget?: HTMLElement | null;
 }) {
@@ -83,11 +82,6 @@ export default function CameraPreview({ publishing, liveStudio = false, onSendin
 
   const cameraRunning = cameraStatus === "Running";
   const microphoneRunning = microphoneStatus === "Running";
-
-  useEffect(() => {
-    onSendingChange?.(publishing !== null && (cameraRunning || microphoneRunning));
-    return () => onSendingChange?.(false);
-  }, [cameraRunning, microphoneRunning, onSendingChange, publishing]);
 
   useEffect(() => () => {
     const camera = cameraRef.current;
