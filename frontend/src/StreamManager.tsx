@@ -9,6 +9,7 @@ import StudioLiveStatus from "./StudioLiveStatus";
 import StudioMenu from "./StudioMenu";
 import CameraPreview from "./CameraPreview";
 import CopyLink from "./CopyLink";
+import ScreenSharePreview from "./ScreenSharePreview";
 import WhipIngest from "./WhipIngest";
 import { WHIP_INGEST_ENABLED } from "./lib/hls";
 import { pollVisible } from "./lib/polling";
@@ -189,23 +190,26 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
                     previewBadge={mobileStudio ? <StudioLiveStatus live={false} /> : undefined} />
                 </div>
               </section>
-              <section className="studio-panel studio-go-live" aria-labelledby="studio-go-live-heading">
-                <header className="studio-panel-head">
-                  <h4 id="studio-go-live-heading">Go live</h4>
-                </header>
-                {!current ? (
-                  <form onSubmit={(event) => { event.preventDefault(); void action("create"); }}>
-                    <label>Stream title <input value={title} maxLength={200} required disabled={busy}
-                      onChange={(event) => { pending.current = null; setDraftTitle(event.target.value); }} /></label>
-                    <div className="studio-actions">
-                      <button className="primary-action"
-                        disabled={busy || !canPublish || !title.trim()}>{busy ? "Starting stream…" : "Go live"}</button>
-                    </div>
-                  </form>
-                ) : (
-                  <button className="primary-action" disabled={busy} onClick={() => void action("start")}>Start stream</button>
-                )}
-              </section>
+              <div className="studio-prepare-side">
+                <section className="studio-panel studio-go-live" aria-labelledby="studio-go-live-heading">
+                  <header className="studio-panel-head">
+                    <h4 id="studio-go-live-heading">Go live</h4>
+                  </header>
+                  {!current ? (
+                    <form onSubmit={(event) => { event.preventDefault(); void action("create"); }}>
+                      <label>Stream title <input value={title} maxLength={200} required disabled={busy}
+                        onChange={(event) => { pending.current = null; setDraftTitle(event.target.value); }} /></label>
+                      <div className="studio-actions">
+                        <button className="primary-action"
+                          disabled={busy || !canPublish || !title.trim()}>{busy ? "Starting stream…" : "Go live"}</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <button className="primary-action" disabled={busy} onClick={() => void action("start")}>Start stream</button>
+                  )}
+                </section>
+                <ScreenSharePreview />
+              </div>
             </div>
           </section>
         )}

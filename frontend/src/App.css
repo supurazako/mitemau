@@ -60,6 +60,7 @@ body:has(.account-studio, .staff-page-main) .site-header {
   gap: 1rem;
   align-items: start;
 }
+.studio-prepare-side { display: grid; gap: 1rem; align-content: start; min-width: 0; }
 .studio-panel-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .75rem; }
 .studio-panel .studio-panel-head h4 { margin: 0; font-size: 1.0625rem; }
 .studio-invitations { max-width: 42rem; }
@@ -857,7 +858,12 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 .stream-studio > .page-heading h2 { margin: 0; }
 .stream-studio .studio-panel { padding: .75rem; }
 .stream-studio .studio-preview-check,
-.stream-studio .studio-go-live { padding: 1rem; }
+.stream-studio .studio-go-live,
+.stream-studio .studio-screen-preview { padding: 1rem; }
+.stream-studio .studio-screen-preview .studio-panel-head { margin-bottom: .25rem; }
+.stream-studio .studio-screen-preview .studio-preview { margin-block: .25rem .5rem; }
+.stream-studio .studio-screen-preview h4 { display: inline-flex; align-items: center; gap: .4rem; }
+.stream-studio .studio-screen-preview .studio-actions { align-items: center; }
 .stream-studio .studio-go-live form { margin: 0; display: grid; gap: .75rem; align-content: start; justify-items: start; }
 .stream-studio .studio-go-live form label { width: 100%; }
 .stream-studio .studio-go-live .studio-actions { width: 100%; align-items: center; }
