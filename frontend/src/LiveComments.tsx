@@ -315,7 +315,7 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
 
   return <section className="live-comments" aria-label="Live comments">
     <div className="chat-heading">
-      <h2>Live chat</h2>
+      <h2>Chat</h2>
       {onCollapse && <IconButton label="Hide chat" tip="below-end" onClick={onCollapse}
         icon={<PanelRightClose aria-hidden="true" />} />}
     </div>

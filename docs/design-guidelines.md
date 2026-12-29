@@ -38,7 +38,7 @@ The page is full-bleed and video-first. On desktop the compact header is followe
 ```text
 Mitemau                         Live streams · Broadcasting · Account
 ┌───────────────────────────────────────────┐┌──────────────────────┐
-│              16:9 player                  ││ Live chat       Hide │
+│              16:9 player                  ││ Chat            Hide │
 │                                           ││ Messages …           │
 │ [Mute][───]     [Sources][Theater][Full]  ││                      │
 └───────────────────────────────────────────┘│ Latest 50 · …        │
@@ -47,10 +47,10 @@ Mitemau                         Live streams · Broadcasting · Account
 Details · Participant … · Sharing
 ```
 
-- **Player**: keep the source aspect ratio with `object-fit: contain`. A 16:9 source fills the player; other ratios letterbox on the dark player surface. Never crop or stretch. Use the full available width on every screen size.
+- **Player**: keep the source aspect ratio with `object-fit: contain`. A 16:9 source fills the player; other ratios letterbox on the dark player surface. Never crop or stretch. Use the full available width on every screen size. When no participant is sharing media, keep the 16:9 player footprint with the default fallback background and the `Not sharing` / reconnecting status instead of collapsing to a text row.
 - **In-video control bar**: mute/volume on the left; Video sources, Theater, and Full screen on the right. Show `Reconnect` only while the viewer is disconnected. Keep the bar inside the video's bottom edge so no separate control row takes space.
 - **Stream information**: `Live` badge and title on one line, then the streamer, a `Copy link` action (permanent participant page that can be offline later), and a `Details` disclosure listing participant IDs and sharing state. Keep `Report user` here as a secondary action.
-- **Chat**: an independent dark pane reaching the bottom of the window. Only the log scrolls; the composer and sign-in prompt stay pinned below it. `Hide chat` collapses the pane and a `Chat` button reopens it without losing the draft. On phones the pane sits below the information and its log keeps a bounded height.
+- **Chat**: an independent dark pane reaching the bottom of the window. Only the log scrolls; the composer and sign-in prompt stay pinned below it. The pane heading is `Chat`. `Hide chat` collapses the pane and a `Chat` button reopens it without losing the draft. On phones the pane sits below the information and its log keeps a bounded height.
 - **Theater** hides the site header and narrows the chat column; **Full screen** applies to the whole player and keeps the control bar usable. Both are view-only state changes: never re-subscribe, reset volume, or clear the composer.
 
 ### Player controls as icon buttons
@@ -81,14 +81,14 @@ An independent panel below the video, opened from `Video sources`. It never cove
 The studio is a production screen, not a copy of the watch page. Order the screen around two questions: **what is going out now** and **what to press next**.
 
 - **Preview first.** The local camera preview is the largest element on the live screen. Keep its aspect ratio, never crop or stretch, and place controls and state next to it. On phones the studio stacks vertically and the same controls live in a `Studio menu` dialog with Sources, Invitations, and Participants sections.
-- **State.** Show `Offline` or `LIVE` (with elapsed time when `startedAt` is available) plus the device state: `Disconnected`, `Connecting`, `Connected`, `Connection lost`, `Failed`. Add a one-line summary of whether anything is sending. Keep `Start stream` and `End stream for everyone` as prominent, text-labeled actions; never start or end a stream without an explicit press.
-- **Device vs sources.** `This device` handles Connect/Disconnect. Media sources are grouped separately: `Camera & microphone` and `Screen sharing`, each with its own state and stop action. A camera check with no publication is labeled `Local preview only — not sent to the stream`. Before going live, the preparation screen also offers a local `Screen preview` so the broadcaster can check the shared screen without publishing; stopping the preview or going live ends that local capture.
+- **State.** Show `Offline` or `LIVE` (with elapsed time when `startedAt` is available) plus the device state: `Connecting`, `Connected`, `Reconnecting`. Add a one-line summary of whether anything is sending. The device connects automatically and retries with backoff after a failure or dropped relay session; do not expose manual Connect or Disconnect controls. Keep `Start stream` and `End stream for everyone` as prominent, text-labeled actions; never start or end a stream without an explicit press.
+- **Device vs sources.** `This device` shows automatic connection state only. Media sources are grouped separately: `Camera` and `Microphone` have independent enable/disable controls under `Camera & microphone`, and `Screen sharing` has its own state and stop action. A source enabled without a publication is labeled as local only / not sent. Before going live, the preparation screen also offers a local `Screen preview` so the broadcaster can check the shared screen without publishing; stopping the preview or going live ends that local capture.
 - **Layout.** Use the full-width workspace like a stream manager dashboard rather than centering a narrow column. Before going live, keep `Preview check` and `Go live` in separate panels with the preview as the main area; omit instruction paragraphs inside those panels. Desktop live: device and sources plus participants in the main column, chat as a right rail. Fit the desktop studio to the viewport height so chat input, device controls, and participants stay reachable without page scrolling; compact dense controls on short screens and scroll long lists inside their panels. Mobile: stacked header, preview, and menu. Keep chat and participant operations available on both.
 - **Invitations** refresh in place without reloading or interrupting the preview. Show loading, empty, and a recoverable error with `Try again`; a late response must not restore an accepted invitation.
 
 ```text
 Broadcast studio
-LIVE  Studio test broadcast        Device disconnected · Not sending
+LIVE  Studio test broadcast        Device connected · Nothing sending
 Chat (left)               This device + sources (center)   Participants (right)
 ```
 

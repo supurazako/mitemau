@@ -180,7 +180,14 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
               ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} screenAvailable={participant.screenActive === true} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} hlsUrl={hls ?? undefined} chatCollapsed={!chatOpen} onShowChat={() => setChatOpen(true)} />
               : hls
                 ? <div className="stream-player public-player"><HlsFallback src={hls} onRetryMoq={() => resource.reload()} /></div>
-                : <p className="participant-status" role="status">{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not sharing"}</p>}
+                : <div className="stream-player public-player">
+                  <div className="video-stage public-player-fallback">
+                    <div className="player-fallback-content">
+                      <span className="player-fallback-brand" aria-hidden="true">Mitemau</span>
+                      <p role="status">{participant.publishingState === "disconnected" ? "Connection lost. Waiting for the participant to reconnect." : "Not sharing"}</p>
+                    </div>
+                  </div>
+                </div>}
           </section>;
         })}
         {!chatOpen && <IconButton label="Show chat" text="Show chat" className="chat-reopen"

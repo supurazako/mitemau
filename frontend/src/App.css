@@ -383,13 +383,10 @@ a { color: var(--accent); }
 }
 .public-watch .watch-layout .live-comments button.primary-action { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .participant { min-width: 0; }
-.participant-status {
-  margin-block: .5rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: .5rem;
-  background: var(--surface);
-}
+.video-stage.public-player-fallback { background: var(--accent-bg); color: var(--accent); }
+.player-fallback-content { display: grid; justify-items: center; gap: .4rem; padding: 1rem; text-align: center; }
+.player-fallback-brand { font-size: clamp(1.5rem, 4vw, 2.5rem); font-weight: 700; letter-spacing: -.02em; }
+.public-player-fallback p { margin: 0; font-size: .875rem; font-weight: 600; color: var(--text); }
 .stream-player { min-width: 0; margin-top: .75rem; }
 .stream-player.public-player { position: relative; margin-top: 0; }
 .public-player .video-stage { border-radius: 0; }
@@ -673,7 +670,6 @@ a { color: var(--accent); }
   padding-inline: clamp(.75rem, 1.5vw, 1.25rem);
   padding-block-end: .5rem;
 }
-.public-watch .participant-status { margin-inline: clamp(.75rem, 1.5vw, 1.25rem); }
 
 .chat-heading {
   display: flex;
@@ -1146,9 +1142,6 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
     overflow-y: auto;
   }
 }
-@media (min-width: 54.0625rem) and (max-width: 85rem) {
-  .stream-studio .copy-link-note { display: none; }
-}
 @media (min-width: 54.0625rem) and (max-height: 52rem) {
   .studio-live-device { gap: .5rem; }
   .stream-studio .studio-live-device .studio-sender { padding: .375rem; gap: .25rem .5rem; }
@@ -1171,6 +1164,18 @@ body.mitemau-theater .public-watch .watch-layout.chat-closed { grid-template-col
 }
 .studio-voice-processing input { margin: 0; }
 .studio-voice-processing select { font: inherit; max-width: 100%; margin-inline-start: auto; }
+.studio-source-enable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .5rem;
+  margin-block: .375rem;
+}
+.studio-source-enable-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: .0625rem .375rem; min-width: 0; }
+.studio-source-name { color: var(--text-h); font-size: .875rem; font-weight: 650; }
+.studio-source-enable .preview-only { margin: 0; font-size: .8125rem; }
+.studio-source-enable button { font-size: .8125rem; padding: .3rem .5rem; }
 
 @media (max-width: 68rem) {
   .stream-studio .studio-preflight { grid-template-columns: minmax(0, 1fr); }

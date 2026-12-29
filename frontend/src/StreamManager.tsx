@@ -68,11 +68,10 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
   const live = current?.state === "live";
   const readyToStart = !!current && current.state === "ready" && !!isCreator;
   const canPreview = canPublish && !suspended && (!current || live || readyToStart);
-  const deviceNotice = currentDevice?.status === "Connected" ? currentDevice.sending ? "" : "Device connected · Start the camera to send"
+  const deviceNotice = currentDevice?.status === "Connected" ? currentDevice.sending ? "" : "Device connected · Nothing sending"
+    : currentDevice?.status === "Reconnecting" ? "Device reconnecting…"
     : currentDevice?.status === "Connecting" ? "Device connecting…"
-    : currentDevice?.status === "Disconnecting" ? "Device disconnecting…"
-    : currentDevice?.status === "Failed" ? "Connection failed · Not sending"
-    : "Device disconnected · Not sending";
+    : "Device connecting…";
 
   useEffect(() => {
     let active = true;
@@ -152,8 +151,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
           {current && !isCreator && <p>Joined as a participant</p>}
           {current?.endReason && <p role="status">Stream ended by staff: {current.endReason}</p>}
           {current && <div className="stream-overview-actions">
-            {live && viewer.accountId && <CopyLink url={participantWatchURL(window.location.origin, viewer.accountId)}
-              note="Permanent participant page — may be offline later." />}
+            {live && viewer.accountId && <CopyLink url={participantWatchURL(window.location.origin, viewer.accountId)} />}
             {!mobileStudio && live && canPublish && <a className="studio-source-jump" href="#studio-device"
               aria-label="Device & sources">Sources</a>}
             {(!mobileStudio || !isCreator) && <div className="studio-exit">
@@ -220,7 +218,7 @@ export default function StreamManager({ invitationsPage, invitee }: { invitation
             {canPublish && <div className="studio-live-device">
               {WHIP_INGEST_ENABLED && viewer.accountId &&
                 <WhipIngest key={`whip-${current.id}`} streamID={current.id} accountID={viewer.accountId} />}
-              <RelayConnection key={`publish-${current.id}`} streamID={current.id} autoConnect={!!isCreator} onDeviceStatus={setDevice}
+              <RelayConnection key={`publish-${current.id}`} streamID={current.id} onDeviceStatus={setDevice}
                 controlsTarget={mobileStudio ? sourcesTarget : undefined}
                 previewBadge={mobileStudio ? <StudioLiveStatus live startedAt={current.startedAt} /> : undefined} />
             </div>}
