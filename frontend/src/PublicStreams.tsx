@@ -1,12 +1,11 @@
 import ReportUser from "./ReportUser";
 import LiveComments from "./LiveComments";
-import { PanelRightOpen } from "lucide-react";
+import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import CameraViewer from "./CameraViewer";
 import { AppLink } from "./AppLink";
 import ShareButton from "./ShareButton";
 import HlsFallback from "./HlsFallback";
-import IconButton from "./IconButton";
 import { hlsURL } from "./lib/hls";
 import { pollVisible } from "./lib/polling";
 import { shortcutBlocked } from "./lib/shortcuts";
@@ -171,13 +170,18 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
       <AppLink href="/">Browse live streams</AppLink>
     </div>}
     {resource.data && <div className={chatOpen ? "watch-layout" : "watch-layout chat-closed"}>
+      <button type="button" className="chat-toggle" aria-label={chatOpen ? "Hide chat" : "Show chat"}
+        aria-expanded={chatOpen} onClick={() => setChatOpen((open) => !open)}>
+        <span className="chat-toggle-label" aria-hidden="true">{chatOpen ? "Collapse" : "Expand"}</span>
+        {chatOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
+      </button>
       <div className="watch-media stream-media">
         {resource.data.participants.length === 0 && <p className="public-notice" role="status">No participants are available.</p>}
         {resource.data.participants.map((participant) => {
           const hls = hlsURL(stream.id, participant.accountId);
           return <section className="participant" key={participant.accountId}>
             {participant.namespace
-              ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} screenAvailable={participant.screenActive === true} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} hlsUrl={hls ?? undefined} chatCollapsed={!chatOpen} onShowChat={() => setChatOpen(true)} />
+              ? <CameraViewer key={participant.namespace} initialNamespace={participant.namespace} screenAvailable={participant.screenActive === true} variant="public" theater={theater} onToggleTheater={() => setTheater((value) => !value)} hlsUrl={hls ?? undefined} />
               : hls
                 ? <div className="stream-player public-player"><HlsFallback src={hls} onRetryMoq={() => resource.reload()} /></div>
                 : <div className="stream-player public-player">
@@ -190,8 +194,6 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
                 </div>}
           </section>;
         })}
-        {!chatOpen && <IconButton label="Show chat" text="Show chat" className="chat-reopen"
-          onClick={() => setChatOpen(true)} icon={<PanelRightOpen aria-hidden="true" />} />}
         <header className="stream-info">
           <div className="stream-heading">
             <div className="stream-heading-main">
@@ -215,7 +217,7 @@ function StreamPlayback({ stream, accountID, profileName }: { stream: PublicStre
           <ReportUser targetId={accountID} streamId={stream.id} streamTitle={stream.title} />
         </header>
       </div>
-      <LiveComments streamID={stream.id} variant="public" onCollapse={() => setChatOpen(false)} />
+      <LiveComments streamID={stream.id} variant="public" />
     </div>}
   </div>;
 }

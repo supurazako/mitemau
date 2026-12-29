@@ -1,9 +1,8 @@
 import { useReportComposer } from "./lib/useReportComposer";
-import { LoaderCircle, PanelRightClose } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { FullTrackName } from "moqtail";
 import { AppLink } from "./AppLink";
-import IconButton from "./IconButton";
 import { commentDrafts } from "./lib/commentDraft";
 import { pollVisible } from "./lib/polling";
 import { useViewer } from "./lib/viewer";
@@ -17,7 +16,7 @@ async function pause(signal: AbortSignal, ms: number) {
   finally { window.clearTimeout(timer); }
 }
 
-export default function LiveComments({ streamID, onCollapse, variant = "studio" }: { streamID: string; onCollapse?: () => void; variant?: "public" | "studio" }) {
+export default function LiveComments({ streamID, variant = "studio" }: { streamID: string; variant?: "public" | "studio" }) {
   const openReport = useReportComposer();
   const viewer = useViewer();
   const { relay: viewerRelay, generation } = useCommentViewerRelay();
@@ -316,8 +315,6 @@ export default function LiveComments({ streamID, onCollapse, variant = "studio" 
   return <section className="live-comments" aria-label="Chat">
     <div className="chat-heading">
       <h2>Chat</h2>
-      {onCollapse && <IconButton label="Hide chat" tip="below-end" onClick={onCollapse}
-        icon={<PanelRightClose aria-hidden="true" />} />}
     </div>
     {status !== "Chat connected" && (
       <p className={`chat-status${status === "Chat ended" ? "" : " is-loading"}`} role="status">
